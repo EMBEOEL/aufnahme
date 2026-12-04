@@ -29,6 +29,7 @@ def run():
             self.sel_end = 0.0
 
             self.status = tk.StringVar(value="Bereit.")
+            self.time_var = tk.StringVar(value="00:00")
             self.level_var = tk.DoubleVar(value=-60.0)
             self.meter_var = tk.DoubleVar(value=0.0)
             self.state_var = tk.StringVar(value="idle")
@@ -138,10 +139,20 @@ def run():
                                              variable=self.meter_var)
             self.meter_bar.pack(fill="x", padx=8, pady=8)
 
+            live = ttk.LabelFrame(frame, text="Live-Wellenform")
+            live.grid(row=9, column=0, columnspan=3, sticky="we", padx=8, pady=4)
+            live.columnconfigure(0, weight=1)
+            self.live_canvas = tk.Canvas(live, bg="#222831", height=110)
+            self.live_canvas.grid(row=0, column=0, sticky="we", padx=8, pady=(4, 2))
+            ttk.Label(live, text="Aufnahmezeit:").grid(
+                row=1, column=0, sticky="w", padx=8, pady=(0, 4))
+            ttk.Label(live, textvariable=self.time_var, font=("TkDefaultFont", 12, "bold")).grid(
+                row=1, column=0, sticky="e", padx=8, pady=(0, 4))
+
             self.file_list = tk.Listbox(frame, height=8)
-            self.file_list.grid(row=9, column=0, columnspan=3, sticky="wes",
+            self.file_list.grid(row=10, column=0, columnspan=3, sticky="wes",
                                 padx=8, pady=(8, 12))
-            frame.rowconfigure(9, weight=1)
+            frame.rowconfigure(10, weight=1)
             self.file_list.bind("<Double-1>", self._open_selected)
 
             self.refresh_devices()
@@ -370,16 +381,24 @@ def run():
                            "recording": "AUFNAHME"}
             try:
                 while True:
-                    kind, value = self.events.get_nowait()
+                    event = self.events.get_nowait()
+                    kind = event[0]
+                    value = event[1]
+                    elapsed = event[2] if len(event) > 2 else 0.0
                     if kind == "level":
                         self.level_var.set(value)
                         self.meter_var.set(min(60.0, max(0.0, value + 60.0)))
+                    elif kind == "wave":
+                        self._draw_live_wave(value)
+                        self.time_var.set(self._format_time(elapsed))
                     elif kind == "state":
                         self.state_var.set(state_names.get(value, value))
                         if value == "idle":
                             self.start_btn.config(state="normal")
                             self.rec_btn.config(state="normal")
                             self.stop_btn.config(state="disabled")
+                            self.live_canvas.delete("all")
+                            self.time_var.set("00:00")
                     elif kind == "saved":
                         self.status.set(f"Gespeichert: {value}")
                         self.file_list.insert("end", value)
@@ -390,6 +409,27 @@ def run():
             except queue.Empty:
                 pass
             self.after(80, self._poll_events)
+
+        @staticmethod
+        def _format_time(seconds):
+            seconds = int(max(0.0, seconds))
+            return f"{seconds // 60:02d}:{seconds % 60:02d}"
+
+        def _draw_live_wave(self, env):
+            c = self.live_canvas
+            c.delete("all")
+            if not env:
+                return
+            w = max(c.winfo_width(), 100)
+            h = c.winfo_height() or 110
+            mid = h / 2
+            n = len(env)
+            for i, (lo, hi) in enumerate(env):
+                x0 = int(i * w / n)
+                x1 = max(x0 + 1, int((i + 1) * w / n))
+                top = mid - abs(hi) * mid * 0.95
+                bottom = mid + abs(lo) * mid * 0.95
+                c.create_rectangle(x0, top, x1, bottom, fill="#4fd1c5", outline="")
 
         # ---------- Editor-Aktionen ----------
 

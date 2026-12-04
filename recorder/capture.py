@@ -11,6 +11,7 @@ Laueft ohne soundcard-Bibliothek nicht, aber der Editor bleibt nutzbar.
 import queue
 import threading
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
@@ -78,11 +79,28 @@ class LoopbackRecorder:
     def stop(self):
         self._stop.set()
 
-    def _emit(self, kind, value):
+    def _emit(self, *payload):
         try:
-            self.event_queue.put_nowait((kind, value))
+            self.event_queue.put_nowait(payload)
         except queue.Full:
             pass
+
+    @staticmethod
+    def _envelope(mono, width=120):
+        """Min/Max-Huelle des Signal-Ausschnitts fuer die Live-Anzeige."""
+        width = max(2, int(width))
+        n = len(mono)
+        if n == 0:
+            return [(0.0, 0.0)] * width
+        edges = np.linspace(0, n, width + 1).astype(int)
+        env = []
+        for i in range(width):
+            seg = mono[edges[i]:edges[i + 1]]
+            if seg.size:
+                env.append((float(seg.min()), float(seg.max())))
+            else:
+                env.append((0.0, 0.0))
+        return env
 
     def _run(self, device_id, output_dir, samplerate, channels,
              threshold_db, silence_seconds, wait_mode, bit_depth,
@@ -94,6 +112,11 @@ class LoopbackRecorder:
             chunks = []
             last_sound = None
             file_path = None
+            live_window = deque()
+            live_frames = 0
+            total_frames = 0
+            read_count = 0
+            max_live_frames = int(samplerate * 30)
 
             with mic.recorder(samplerate=samplerate, channels=channels,
                               blocksize=BLOCKSIZE) as rec:
@@ -116,6 +139,17 @@ class LoopbackRecorder:
                         continue
 
                     chunks.append(data)
+                    mono = data.mean(axis=1)
+                    live_window.append(mono)
+                    live_frames += len(mono)
+                    while live_frames > max_live_frames and live_window:
+                        live_frames -= len(live_window[0])
+                        live_window.popleft()
+                    total_frames += len(data)
+                    read_count += 1
+                    if read_count % 6 == 0:
+                        self._emit("wave", self._envelope(np.concatenate(live_window)),
+                                   total_frames / samplerate)
                     if level > threshold_db:
                         last_sound = time.monotonic()
                     elif last_sound is not None and \
@@ -126,6 +160,8 @@ class LoopbackRecorder:
                         chunks = []
                         file_path = None
                         self.current_file = None
+                        live_window.clear()
+                        live_frames = 0
                         if stop_after_track:
                             break
 
