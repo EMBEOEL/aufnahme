@@ -76,6 +76,18 @@ Falls die Abhängigkeiten in einer virtuellen Umgebung liegen, nenne sie
 6. Gespeicherte Dateien erscheinen in der Liste – Doppelklick lädt sie direkt
    in den Bearbeitungs-Tab.
 
+## Updates
+
+Unten rechts in der App sitzt der Button **Update prüfen**. Er vergleicht die
+lokale Version mit dem letzten Commit im Repository
+(`EMBEOEL/aufnahme`, Branch `main`). Gibt es etwas Neues, lädt die App den
+aktuellen Stand per Knopfdruck herunter und ersetzt die App-Dateien
+(`main.py`, `recorder/`, `assets/`, `install/`) – Aufnahmen und Einstellungen
+bleiben erhalten, danach wird ein Neustart angeboten.
+
+Benötigt wird nur eine Internetverbindung; die Prüfung läuft im Hintergrund,
+damit die App nicht blockiert.
+
 ## Projektstruktur
 
 ```
@@ -83,6 +95,7 @@ main.py                 Einstiegspunkt
 recorder/capture.py     Loopback-Aufnahme, Wartemodus, Pegel-Automatik
 recorder/editor.py      Trimmen, Fades, Normalisieren, WAV/MP3-Export
 recorder/gui.py         Tkinter-Oberfläche
+recorder/updater.py     Selbst-Update aus dem GitHub-Repo
 assets/icon.ico|.png    App-Icon
 install/                Installer für Start-/Anwendungsmenü
 ```
