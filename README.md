@@ -37,6 +37,23 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Aus dem Menü per Icon starten
+
+Die App lässt sich mit einem Menü-Eintrag inklusive Icon starten:
+
+- **Windows:** `install\install_windows.bat` doppelklicken. Das legt eine
+  Verknüpfung „Musik-Recorder“ ins Startmenü (mit `pythonw.exe`, also ohne
+  Konsolenfenster). Zum Anheften an die Taskleiste: Startmenü öffnen →
+  „Musik-Recorder“ suchen → Rechtsklick → **An Taskleiste anheften**.
+- **Linux (XDG):** `./install/install_linux.sh` ausführen. Das installiert
+  Icon und `.desktop`-Datei nach `~/.local/share`, danach erscheint
+  „Musik-Recorder“ im Anwendungsmenü. Entfernen mit
+  `./install/install_linux.sh --remove`.
+
+Falls die Abhängigkeiten in einer virtuellen Umgebung liegen, nenne sie
+`venv` im Projektordner – das Windows-Skript nutzt dann automatisch
+`venv\Scripts\pythonw.exe`.
+
 - **Windows:** Loopback funktioniert out-of-the-box (WASAPI). Wähle im
   Gerät-Feld deinen Lautsprecher/Kopfhörer.
 - **Linux:** Das Ausgabegerät muss als Monitor-Quelle sichtbar sein
@@ -62,8 +79,10 @@ python main.py
 ## Projektstruktur
 
 ```
-main.py              Einstiegspunkt
-recorder/capture.py  Loopback-Aufnahme, Wartemodus, Pegel-Automatik
-recorder/editor.py   Trimmen, Fades, Normalisieren, WAV/MP3-Export
-recorder/gui.py      Tkinter-Oberfläche
+main.py                 Einstiegspunkt
+recorder/capture.py     Loopback-Aufnahme, Wartemodus, Pegel-Automatik
+recorder/editor.py      Trimmen, Fades, Normalisieren, WAV/MP3-Export
+recorder/gui.py         Tkinter-Oberfläche
+assets/icon.ico|.png    App-Icon
+install/                Installer für Start-/Anwendungsmenü
 ```
