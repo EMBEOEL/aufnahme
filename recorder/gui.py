@@ -3,6 +3,7 @@
 
 def run():
     import queue
+    import subprocess
     import threading
     import tkinter as tk
     from pathlib import Path
@@ -10,7 +11,7 @@ def run():
 
     import numpy as np
 
-    from . import capture, editor
+    from . import capture, editor, updater
 
     class App(tk.Tk):
         def __init__(self):
@@ -18,6 +19,7 @@ def run():
             self.title("Musik-Recorder")
             self.geometry("880x640")
             self.minsize(760, 560)
+            self._set_icon()
 
             self.events = queue.Queue()
             self.recorder = capture.LoopbackRecorder(self.events)
@@ -41,6 +43,16 @@ def run():
             self._build_edit_tab()
             self._build_statusbar()
             self.after(80, self._poll_events)
+
+        def _set_icon(self):
+            icon_path = Path(__file__).resolve().parent.parent / "assets" / "icon.png"
+            if not icon_path.exists():
+                return
+            try:
+                self._icon = tk.PhotoImage(file=icon_path)
+                self.iconphoto(True, self._icon)
+            except Exception:
+                pass
 
         # ---------- Aufnahme-Tab ----------
 
@@ -253,6 +265,63 @@ def run():
             bar.pack(fill="x", side="bottom")
             ttk.Label(bar, textvariable=self.state_var, width=14).pack(side="left", padx=8)
             ttk.Label(bar, textvariable=self.status).pack(side="left", padx=8)
+            self.update_btn = ttk.Button(bar, text="Update prüfen",
+                                         command=self.check_update)
+            self.update_btn.pack(side="right", padx=8)
+
+        # ---------- Update ----------
+
+        def check_update(self):
+            self.update_btn.config(state="disabled")
+            self.status.set("Suche nach Updates …")
+            threading.Thread(target=self._update_check_worker, daemon=True).start()
+
+        def _update_check_worker(self):
+            try:
+                remote, available = updater.update_available()
+                local = updater.local_sha()
+                self.after(0, self._update_check_done, remote, available,
+                           (local or "unbekannt")[:7])
+            except Exception as exc:
+                self.after(0, self._update_error, exc)
+
+        def _update_check_done(self, remote, available, local_label):
+            self.update_btn.config(state="normal")
+            if available:
+                text = (f"Neue Version {remote['short']} ({remote['date']}) verfügbar.\n"
+                        f"Lokal: {local_label}\n\nJetzt aktualisieren?")
+                if messagebox.askyesno("Update verfügbar", text):
+                    self.update_btn.config(state="disabled")
+                    self.status.set("Update wird geladen …")
+                    threading.Thread(target=self._update_apply_worker,
+                                     args=(remote["sha"],), daemon=True).start()
+            else:
+                self.status.set(f"Auf dem neuesten Stand ({remote['short']}).")
+                messagebox.showinfo(
+                    "Update",
+                    f"Du bist auf dem neuesten Stand "
+                    f"({remote['short']}, {remote['date']}).")
+
+        def _update_apply_worker(self, sha):
+            try:
+                updater.apply_update(sha)
+                self.after(0, self._update_apply_done)
+            except Exception as exc:
+                self.after(0, self._update_error, exc)
+
+        def _update_apply_done(self):
+            self.update_btn.config(state="normal")
+            self.status.set("Update installiert.")
+            if messagebox.askyesno(
+                    "Update", "Update installiert. App neu starten?"):
+                subprocess.Popen(updater.restart_command(),
+                                 cwd=str(updater.app_root()))
+                self.destroy()
+
+        def _update_error(self, exc):
+            self.update_btn.config(state="normal")
+            self.status.set("Update fehlgeschlagen.")
+            messagebox.showerror("Update fehlgeschlagen", str(exc))
 
         # ---------- Ereignisverarbeitung ----------
 
