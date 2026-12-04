@@ -108,8 +108,19 @@ def run():
             ttk.Combobox(frame, textvariable=self.channels, state="readonly",
                          values=[1, 2], width=10).grid(row=4, column=1, sticky="w", padx=8)
 
+            ttk.Label(frame, text="Qualität:").grid(row=5, column=0, sticky="w", padx=8)
+            self.quality_box = ttk.Combobox(frame, state="readonly", width=20,
+                                            values=["Gut (16 bit)", "Sehr gut (24 bit)"])
+            self.quality_box.current(1)
+            self.quality_box.grid(row=5, column=1, sticky="w", padx=8)
+
+            self.stop_after_track = tk.BooleanVar(value=True)
+            ttk.Checkbutton(frame, text="Nach Liedende stoppen (eine Datei pro Song)",
+                            variable=self.stop_after_track).grid(
+                row=6, column=0, columnspan=3, sticky="w", padx=8)
+
             buttons = ttk.Frame(frame)
-            buttons.grid(row=5, column=0, columnspan=3, pady=12)
+            buttons.grid(row=7, column=0, columnspan=3, pady=12)
             self.start_btn = ttk.Button(buttons, text="Überwachung starten (Wartemodus)",
                                         command=self.start_wait)
             self.start_btn.pack(side="left", padx=4)
@@ -121,16 +132,16 @@ def run():
             self.stop_btn.pack(side="left", padx=4)
 
             meter = ttk.LabelFrame(frame, text="Pegel")
-            meter.grid(row=6, column=0, columnspan=3, sticky="we", padx=8, pady=4)
+            meter.grid(row=8, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             meter.columnconfigure(0, weight=1)
             self.meter_bar = ttk.Progressbar(meter, maximum=60,
                                              variable=self.meter_var)
             self.meter_bar.pack(fill="x", padx=8, pady=8)
 
             self.file_list = tk.Listbox(frame, height=8)
-            self.file_list.grid(row=7, column=0, columnspan=3, sticky="wes",
+            self.file_list.grid(row=9, column=0, columnspan=3, sticky="wes",
                                 padx=8, pady=(8, 12))
-            frame.rowconfigure(7, weight=1)
+            frame.rowconfigure(9, weight=1)
             self.file_list.bind("<Double-1>", self._open_selected)
 
             self.refresh_devices()
@@ -174,6 +185,7 @@ def run():
                 messagebox.showerror("Fehler", "Bitte ein Gerät auswählen.")
                 return
             device_id, _name = self._devices[idx]
+            bit_depth = 24 if self.quality_box.current() == 1 else 16
             self.recorder.start(
                 device_id=device_id,
                 output_dir=self.dir_var.get(),
@@ -182,6 +194,8 @@ def run():
                 threshold_db=self.threshold.get(),
                 silence_seconds=self.silence.get(),
                 wait_mode=wait_mode,
+                bit_depth=bit_depth,
+                stop_after_track=self.stop_after_track.get(),
             )
             self.start_btn.config(state="disabled")
             self.rec_btn.config(state="disabled")
@@ -249,6 +263,11 @@ def run():
 
             save = ttk.Frame(frame)
             save.grid(row=2, column=0, columnspan=3, pady=(0, 8))
+            ttk.Label(save, text="Speichertiefe:").pack(side="left", padx=(8, 2))
+            self.depth_box = ttk.Combobox(save, state="readonly", width=10,
+                                          values=["16 bit", "24 bit"])
+            self.depth_box.current(1)
+            self.depth_box.pack(side="left", padx=(0, 10))
             ttk.Button(save, text="Zurücksetzen (Original)",
                        command=self.reset_audio).pack(side="left", padx=4)
             ttk.Button(save, text="Als WAV speichern …",
@@ -256,8 +275,28 @@ def run():
             ttk.Button(save, text="Als MP3 exportieren …",
                        command=self.save_mp3).pack(side="left", padx=4)
 
+            tags = ttk.LabelFrame(frame, text="Tags (ID3 in WAV/MP3)")
+            tags.grid(row=3, column=0, columnspan=3, sticky="we", padx=8, pady=(0, 8))
+            self.tag_vars = {}
+            tag_rows = [("Titel", "title"), ("Interpret", "artist"),
+                        ("Album", "album"), ("Jahr", "year"),
+                        ("Genre", "genre"), ("Kommentar", "comment")]
+            for i, (label, key) in enumerate(tag_rows):
+                row, col = divmod(i, 2)
+                ttk.Label(tags, text=f"{label}:").grid(
+                    row=row, column=col * 2, sticky="e", padx=(8, 2), pady=2)
+                var = tk.StringVar()
+                ttk.Entry(tags, textvariable=var, width=26).grid(
+                    row=row, column=col * 2 + 1, sticky="we", padx=(0, 8), pady=2)
+                self.tag_vars[key] = var
+            for col in (1, 3):
+                tags.columnconfigure(col, weight=1)
+            ttk.Button(tags, text="Tags in geladene Datei schreiben",
+                       command=self.write_tags_to_file).grid(
+            row=3, column=0, columnspan=4, pady=(2, 6))
+
             ttk.Button(frame, text="Datei laden …",
-                       command=self.load_dialog).grid(row=3, column=0, sticky="w", padx=8, pady=(0, 12))
+                       command=self.load_dialog).grid(row=4, column=0, sticky="w", padx=8, pady=(0, 12))
 
         # ---------- Statusleiste ----------
 
@@ -370,8 +409,58 @@ def run():
             self.sel_start, self.sel_end = 0.0, self.audio.duration
             self.start_var.set(0.0)
             self.end_var.set(self.audio.duration)
+            self._fill_tag_vars(editor.read_tags(path))
             self.status.set(f"Geladen: {path} ({self.audio.duration:.1f} s)")
             self.draw_wave()
+
+        def _fill_tag_vars(self, tags):
+            for key, var in self.tag_vars.items():
+                var.set(tags.get(key, ""))
+
+        def _collect_tags(self):
+            return {key: var.get().strip() for key, var in self.tag_vars.items()}
+
+        def write_tags_to_file(self):
+            if not self.audio_path:
+                messagebox.showinfo("Hinweis",
+                                    "Keine Datei geladen – Tags beziehen sich auf "
+                                    "die geladene Originaldatei.")
+                return
+            self._save_tags(self.audio_path, self._collect_tags())
+
+        def _save_tags(self, path, tags):
+            try:
+                editor.write_tags(path, tags)
+                self.status.set(f"Tags geschrieben: {path}")
+            except Exception as exc:
+                messagebox.showerror("Fehler", f"Tags konnten nicht geschrieben werden:\n{exc}")
+
+        def _tag_dialog(self, initial):
+            dlg = tk.Toplevel(self)
+            dlg.title("Tags")
+            dlg.transient(self)
+            dlg.grab_set()
+            entries = {}
+            for i, (label, key) in enumerate(
+                    [("Titel", "title"), ("Interpret", "artist"),
+                     ("Album", "album"), ("Jahr", "year"),
+                     ("Genre", "genre"), ("Kommentar", "comment")]):
+                ttk.Label(dlg, text=f"{label}:").grid(
+                    row=i, column=0, sticky="e", padx=(10, 4), pady=3)
+                var = tk.StringVar(value=initial.get(key, ""))
+                ttk.Entry(dlg, textvariable=var, width=34).grid(
+                    row=i, column=1, sticky="we", padx=(0, 10), pady=3)
+                entries[key] = var
+            result = {}
+            def ok():
+                for k, v in entries.items():
+                    result[k] = v.get().strip()
+                dlg.destroy()
+            ttk.Button(dlg, text="Speichern", command=ok).grid(
+                row=6, column=0, columnspan=2, pady=(6, 10))
+            dlg.bind("<Return>", lambda _e: ok())
+            dlg.wait_window()
+            return result or None
 
         def reset_audio(self):
             if self.audio_path:
@@ -457,9 +546,15 @@ def run():
             p = filedialog.asksaveasfilename(
                 defaultextension=".wav", initialfile=self._suggest_name("wav"),
                 filetypes=[("WAV", "*.wav")])
-            if p:
-                self.audio.save_wav(p)
-                self.status.set(f"Gespeichert: {p}")
+            if not p:
+                return
+            tags = self._tag_dialog(self._collect_tags())
+            if tags is None:
+                return
+            depth = 24 if self.depth_box.current() == 1 else 16
+            self.audio.save_wav(p, bit_depth=depth)
+            self._save_tags(p, tags)
+            self.status.set(f"Gespeichert: {p}")
 
         def save_mp3(self):
             if self.audio is None:
@@ -470,8 +565,12 @@ def run():
                 filetypes=[("MP3", "*.mp3")])
             if not p:
                 return
+            tags = self._tag_dialog(self._collect_tags())
+            if tags is None:
+                return
             try:
                 self.audio.save_mp3(p)
+                self._save_tags(p, tags)
                 self.status.set(f"Exportiert: {p}")
             except Exception as exc:
                 messagebox.showerror("Fehler", str(exc))

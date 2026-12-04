@@ -11,7 +11,6 @@ Laueft ohne soundcard-Bibliothek nicht, aber der Editor bleibt nutzbar.
 import queue
 import threading
 import time
-import wave
 from datetime import datetime
 from pathlib import Path
 
@@ -61,7 +60,8 @@ class LoopbackRecorder:
         self.current_file = None
 
     def start(self, device_id, output_dir, samplerate=48000, channels=2,
-              threshold_db=-40.0, silence_seconds=3.0, wait_mode=True):
+              threshold_db=-40.0, silence_seconds=3.0, wait_mode=True,
+              bit_depth=24, stop_after_track=False):
         if self._thread and self._thread.is_alive():
             self.event_queue.put(("error", "Es laeuft bereits eine Aufnahme."))
             return
@@ -70,7 +70,8 @@ class LoopbackRecorder:
         self._stop.clear()
         self.current_file = None
         args = (device_id, output_dir, int(samplerate), int(channels),
-                float(threshold_db), float(silence_seconds), bool(wait_mode))
+                float(threshold_db), float(silence_seconds), bool(wait_mode),
+                int(bit_depth), bool(stop_after_track))
         self._thread = threading.Thread(target=self._run, args=args, daemon=True)
         self._thread.start()
 
@@ -84,7 +85,8 @@ class LoopbackRecorder:
             pass
 
     def _run(self, device_id, output_dir, samplerate, channels,
-             threshold_db, silence_seconds, wait_mode):
+             threshold_db, silence_seconds, wait_mode, bit_depth,
+             stop_after_track):
         try:
             mic = sc.get_microphone(device_id, include_loopback=True)
             state = "waiting" if wait_mode else "recording"
@@ -120,34 +122,32 @@ class LoopbackRecorder:
                             time.monotonic() - last_sound >= silence_seconds:
                         state = "waiting" if wait_mode else "idle"
                         self._emit("state", state)
-                        self._save(chunks, samplerate, file_path)
+                        self._save(chunks, samplerate, file_path, bit_depth)
                         chunks = []
                         file_path = None
                         self.current_file = None
+                        if stop_after_track:
+                            break
 
             if chunks and file_path is not None:
-                self._save(chunks, samplerate, file_path)
+                self._save(chunks, samplerate, file_path, bit_depth)
                 self.current_file = None
             self._emit("state", "idle")
         except Exception as exc:
             self._emit("error", str(exc))
             self._emit("state", "idle")
 
-    def _save(self, chunks, samplerate, file_path):
+    def _save(self, chunks, samplerate, file_path, bit_depth=16):
         try:
+            from .editor import AudioBuffer
             audio = np.concatenate(chunks, axis=0)
             if audio.ndim == 1:
                 audio = audio[:, np.newaxis]
             peak = float(np.max(np.abs(audio))) if audio.size else 0.0
             if peak > 1.0:
                 audio = audio / peak
-            pcm = np.clip(audio, -1.0, 1.0)
-            pcm = (pcm * 32767.0).astype("<i2")
-            with wave.open(str(file_path), "wb") as wf:
-                wf.setnchannels(pcm.shape[1])
-                wf.setsampwidth(2)
-                wf.setframerate(samplerate)
-                wf.writeframes(pcm.tobytes())
+            buf = AudioBuffer(np.clip(audio, -1.0, 1.0), samplerate)
+            buf.save_wav(str(file_path), bit_depth=bit_depth)
             self._emit("saved", str(file_path))
         except Exception as exc:
             self._emit("error", f"Speichern fehlgeschlagen: {exc}")

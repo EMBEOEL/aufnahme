@@ -17,6 +17,11 @@ Dienstes beachten.
   in dB). Nach der einstellbaren Stille-Zeit stoppt die Aufnahme automatisch
   und der Wartezustand wird wieder aktiviert – so entsteht pro Titel eine
   eigene Datei.
+- **Hohe Aufnahmequalität:** Standard „Sehr gut“ = 24 bit / 48 kHz (umschaltbar
+  auf 16 bit, Abtastraten bis 96 kHz).
+- **Nach Liedende stoppen:** optional endet die Aufnahme nach jedem Song
+  automatisch (eine Datei pro Titel). Ohne diese Option läuft die Überwachung
+  weiter und legt pro Titel eine eigene Datei an.
 - **Sofort-Aufnahme** per Knopfdruck als Alternative.
 - **Pegelanzeige** und Live-Status (Wartet / Aufnahme).
 - **Bearbeitungs-Tab** mit Wellenform-Anzeige:
@@ -26,7 +31,10 @@ Dienstes beachten.
   - Fade-In und Fade-Out (übliche „Ausblenden“-Filter)
   - Normalisieren auf −1 dB, Verstärkung/Dämpfung in dB
   - Zurücksetzen auf das Original
-  - Speichern als WAV, Export als MP3 (benötigt [ffmpeg](https://ffmpeg.org))
+  - Tags (Titel, Interpret, Album, Jahr, Genre, Kommentar) – beim Speichern
+    eingeben und jederzeit editierbar; gespeichert als ID3 in WAV und MP3
+  - Speichern als 16/24-bit-WAV, Export als MP3 (benötigt
+    [ffmpeg](https://ffmpeg.org))
 
 ## Installation
 
