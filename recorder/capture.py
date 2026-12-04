@@ -86,7 +86,7 @@ class LoopbackRecorder:
             pass
 
     @staticmethod
-    def _envelope(mono, width=120):
+    def _envelope(mono, width=480):
         """Min/Max-Huelle des Signal-Ausschnitts fuer die Live-Anzeige."""
         width = max(2, int(width))
         n = len(mono)
@@ -148,8 +148,12 @@ class LoopbackRecorder:
                     total_frames += len(data)
                     read_count += 1
                     if read_count % 6 == 0:
+                        remaining = None
+                        if last_sound is not None and level <= threshold_db:
+                            remaining = max(0.0, silence_seconds -
+                                            (time.monotonic() - last_sound))
                         self._emit("wave", self._envelope(np.concatenate(live_window)),
-                                   total_frames / samplerate)
+                                   total_frames / samplerate, remaining)
                     if level > threshold_db:
                         last_sound = time.monotonic()
                     elif last_sound is not None and \

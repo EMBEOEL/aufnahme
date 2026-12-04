@@ -24,6 +24,9 @@ Dienstes beachten.
   weiter und legt pro Titel eine eigene Datei an.
 - **Sofort-Aufnahme** per Knopfdruck als Alternative.
 - **Pegelanzeige** und Live-Status (Wartet / Aufnahme).
+- **Live-Wellenform und Aufnahmezeit** während der Aufnahme (30-Sekunden-
+  Ausschnitt in Feinauflösung, sekundengenaue Zeitanzeige, Countdown bis zum
+  automatischen Stopp nach Stille).
 - **Bearbeitungs-Tab** mit Wellenform-Anzeige:
   - Markieren per Mausklick (linke Taste = Anfang, rechte = Ende) oder
     Felder für Anfang/Ende in Sekunden
@@ -33,6 +36,10 @@ Dienstes beachten.
   - Zurücksetzen auf das Original
   - Tags (Titel, Interpret, Album, Jahr, Genre, Kommentar) – beim Speichern
     eingeben und jederzeit editierbar; gespeichert als ID3 in WAV und MP3
+  - **Tags aus dem Internet:** Im Tag-Dialog per Stichwort über die kostenlose
+    [MusicBrainz-API](https://musicbrainz.org) suchen und Treffer übernehmen.
+    Schlägt die Suche fehl (kein Internet, kein Treffer), einfach manuell
+    eingeben – das Dialogfeld bleibt dafür offen.
   - Speichern als 16/24-bit-WAV, Export als MP3 (benötigt
     [ffmpeg](https://ffmpeg.org))
 
@@ -103,8 +110,11 @@ PipeWire-Pakete nachinstallieren.
    Datei `Musik_<Datum>_<Uhrzeit>.wav` wird gespeichert, und die App wartet
    weiter auf den nächsten Titel.
 5. „Stop“ beendet die Überwachung komplett.
-6. Gespeicherte Dateien erscheinen in der Liste – Doppelklick lädt sie direkt
-   in den Bearbeitungs-Tab.
+6. Gespeicherte Dateien erscheinen in der Liste und sind dort bereits
+   ausgewählt – sie liegen fertig im Aufnahme-Ordner. Doppelklick oder
+   „Auswahl im Editor öffnen“ lädt sie in den Bearbeitungs-Tab; von dort
+   geht der Export mit Tag-Dialog („Als WAV speichern“/„Als MP3
+   exportieren“).
 
 ## Updates
 
@@ -126,6 +136,7 @@ recorder/capture.py     Loopback-Aufnahme, Wartemodus, Pegel-Automatik
 recorder/editor.py      Trimmen, Fades, Normalisieren, WAV/MP3-Export
 recorder/gui.py         Tkinter-Oberfläche
 recorder/updater.py     Selbst-Update aus dem GitHub-Repo
+recorder/tags_lookup.py Online-Tag-Suche (MusicBrainz)
 assets/icon.ico|.png    App-Icon
 install/                Installer für Start-/Anwendungsmenü
 ```
