@@ -1,0 +1,413 @@
+"""Tkinter-GUI: Tab "Aufnahme" (Loopback + Wartemodus) und Tab "Bearbeitung"."""
+
+
+def run():
+    import queue
+    import threading
+    import tkinter as tk
+    from pathlib import Path
+    from tkinter import filedialog, messagebox, ttk
+
+    import numpy as np
+
+    from . import capture, editor
+
+    class App(tk.Tk):
+        def __init__(self):
+            super().__init__()
+            self.title("Musik-Recorder")
+            self.geometry("880x640")
+            self.minsize(760, 560)
+
+            self.events = queue.Queue()
+            self.recorder = capture.LoopbackRecorder(self.events)
+            self.audio = None
+            self.audio_path = None
+            self.sel_start = 0.0
+            self.sel_end = 0.0
+
+            self.status = tk.StringVar(value="Bereit.")
+            self.level_var = tk.DoubleVar(value=-60.0)
+            self.state_var = tk.StringVar(value="idle")
+
+            notebook = ttk.Notebook(self)
+            notebook.pack(fill="both", expand=True, padx=8, pady=8)
+            self.tab_rec = ttk.Frame(notebook)
+            self.tab_edit = ttk.Frame(notebook)
+            notebook.add(self.tab_rec, text="Aufnahme")
+            notebook.add(self.tab_edit, text="Bearbeitung")
+
+            self._build_rec_tab()
+            self._build_edit_tab()
+            self._build_statusbar()
+            self.after(80, self._poll_events)
+
+        # ---------- Aufnahme-Tab ----------
+
+        def _build_rec_tab(self):
+            frame = self.tab_rec
+            frame.columnconfigure(1, weight=1)
+
+            ttk.Label(frame, text="Ausgabegerät (Loopback):").grid(
+                row=0, column=0, sticky="w", padx=8, pady=(12, 4))
+            self.device_box = ttk.Combobox(frame, state="readonly", width=55)
+            self.device_box.grid(row=0, column=1, sticky="we", padx=8, pady=(12, 4))
+            ttk.Button(frame, text="Aktualisieren", command=self.refresh_devices).grid(
+                row=0, column=2, padx=8, pady=(12, 4))
+
+            ttk.Label(frame, text="Ordner:").grid(row=1, column=0, sticky="w", padx=8)
+            self.dir_var = tk.StringVar(value=str(Path.home() / "Musik"))
+            ttk.Entry(frame, textvariable=self.dir_var).grid(
+                row=1, column=1, sticky="we", padx=8)
+            ttk.Button(frame, text="…", width=3,
+                       command=self.choose_dir).grid(row=1, column=2, padx=8)
+
+            opts = ttk.LabelFrame(frame, text="Wartemodus")
+            opts.grid(row=2, column=0, columnspan=3, sticky="we", padx=8, pady=10)
+            opts.columnconfigure(1, weight=1)
+
+            self.wait_mode = tk.BooleanVar(value=True)
+            ttk.Checkbutton(opts, text="Aufnahme erst starten, wenn Musik läuft",
+                            variable=self.wait_mode).grid(
+                row=0, column=0, columnspan=3, sticky="w", padx=8, pady=4)
+
+            ttk.Label(opts, text="Schwellwert (dB):").grid(row=1, column=0, sticky="w", padx=8)
+            self.threshold = tk.DoubleVar(value=-40.0)
+            ttk.Scale(opts, from_=-60, to=-10, variable=self.threshold,
+                      command=lambda _e: self._update_threshold_label()).grid(
+                row=1, column=1, sticky="we", padx=8)
+            self.threshold_label = ttk.Label(opts, text="-40 dB", width=8)
+            self.threshold_label.grid(row=1, column=2, padx=8)
+
+            ttk.Label(opts, text="Stille-Zeit bis Stop (s):").grid(row=2, column=0, sticky="w", padx=8)
+            self.silence = tk.DoubleVar(value=3.0)
+            ttk.Spinbox(opts, from_=0.5, to=30, increment=0.5,
+                        textvariable=self.silence, width=6).grid(row=2, column=1, sticky="w", padx=8)
+
+            ttk.Label(frame, text="Abtastrate:").grid(row=3, column=0, sticky="w", padx=8)
+            self.samplerate = tk.IntVar(value=48000)
+            ttk.Combobox(frame, textvariable=self.samplerate, state="readonly",
+                         values=[44100, 48000, 96000], width=10).grid(
+                row=3, column=1, sticky="w", padx=8)
+
+            ttk.Label(frame, text="Kanäle:").grid(row=4, column=0, sticky="w", padx=8)
+            self.channels = tk.IntVar(value=2)
+            ttk.Combobox(frame, textvariable=self.channels, state="readonly",
+                         values=[1, 2], width=10).grid(row=4, column=1, sticky="w", padx=8)
+
+            buttons = ttk.Frame(frame)
+            buttons.grid(row=5, column=0, columnspan=3, pady=12)
+            self.start_btn = ttk.Button(buttons, text="Überwachung starten (Wartemodus)",
+                                        command=self.start_wait)
+            self.start_btn.pack(side="left", padx=4)
+            self.rec_btn = ttk.Button(buttons, text="Sofort aufnehmen",
+                                      command=self.start_now)
+            self.rec_btn.pack(side="left", padx=4)
+            self.stop_btn = ttk.Button(buttons, text="Stop",
+                                       command=self.stop_rec, state="disabled")
+            self.stop_btn.pack(side="left", padx=4)
+
+            meter = ttk.LabelFrame(frame, text="Pegel")
+            meter.grid(row=6, column=0, columnspan=3, sticky="we", padx=8, pady=4)
+            meter.columnconfigure(0, weight=1)
+            self.meter_bar = ttk.Progressbar(meter, maximum=0, minimum=-60,
+                                             variable=self.level_var)
+            self.meter_bar.pack(fill="x", padx=8, pady=8)
+
+            self.file_list = tk.Listbox(frame, height=8)
+            self.file_list.grid(row=7, column=0, columnspan=3, sticky="wes",
+                                padx=8, pady=(8, 12))
+            frame.rowconfigure(7, weight=1)
+            self.file_list.bind("<Double-1>", self._open_selected)
+
+            self.refresh_devices()
+            self._update_threshold_label()
+
+        def _update_threshold_label(self):
+            if hasattr(self, "threshold_label"):
+                self.threshold_label.config(text=f"{self.threshold.get():.0f} dB")
+
+        def refresh_devices(self):
+            devices = capture.list_output_devices()
+            self._devices = devices
+            names = [name for _id, name in devices] or \
+                    ["(keine Loopback-Geräte gefunden)"]
+            self.device_box["values"] = names
+            if devices:
+                self.device_box.current(0)
+
+        def choose_dir(self):
+            d = filedialog.askdirectory(initialdir=self.dir_var.get())
+            if d:
+                self.dir_var.set(d)
+
+        def start_wait(self):
+            self._start_rec(wait_mode=True)
+
+        def start_now(self):
+            self._start_rec(wait_mode=False)
+
+        def _start_rec(self, wait_mode):
+            if not capture.HAS_SOUNDCARD:
+                messagebox.showerror(
+                    "Fehler", "Die Bibliothek 'soundcard' ist nicht installiert.\n"
+                              "Bitte: pip install soundcard")
+                return
+            if not self._devices:
+                messagebox.showerror("Fehler", "Kein Loopback-Gerät gefunden.")
+                return
+            idx = self.device_box.current()
+            if idx < 0:
+                messagebox.showerror("Fehler", "Bitte ein Gerät auswählen.")
+                return
+            device_id, _name = self._devices[idx]
+            self.recorder.start(
+                device_id=device_id,
+                output_dir=self.dir_var.get(),
+                samplerate=self.samplerate.get(),
+                channels=self.channels.get(),
+                threshold_db=self.threshold.get(),
+                silence_seconds=self.silence.get(),
+                wait_mode=wait_mode,
+            )
+            self.start_btn.config(state="disabled")
+            self.rec_btn.config(state="disabled")
+            self.stop_btn.config(state="normal")
+
+        def stop_rec(self):
+            self.recorder.stop()
+            self.stop_btn.config(state="disabled")
+
+        def _open_selected(self, _event):
+            sel = self.file_list.curselection()
+            if sel:
+                self.load_audio(self.file_list.get(sel[0]))
+
+        # ---------- Bearbeitungs-Tab ----------
+
+        def _build_edit_tab(self):
+            frame = self.tab_edit
+            frame.columnconfigure(0, weight=1)
+            frame.rowconfigure(0, weight=1)
+
+            self.canvas = tk.Canvas(frame, bg="#222831", height=260)
+            self.canvas.grid(row=0, column=0, columnspan=3, sticky="wes",
+                             padx=8, pady=(12, 4))
+            self.canvas.bind("<Button-1>", self._click_start)
+            self.canvas.bind("<Button-3>", self._click_end)
+            self.canvas.bind("<Button-2>", self._click_end)
+
+            ops = ttk.LabelFrame(frame, text="Bearbeiten")
+            ops.grid(row=1, column=0, columnspan=3, sticky="we", padx=8, pady=8)
+            for col in (1, 3, 5):
+                ops.columnconfigure(col, weight=1)
+
+            ttk.Label(ops, text="Markierung: Links = Anfang, Rechts = Ende").grid(
+                row=0, column=0, columnspan=6, sticky="w", padx=8, pady=2)
+
+            ttk.Label(ops, text="Anfang (s):").grid(row=1, column=0, sticky="w", padx=8)
+            self.start_var = tk.DoubleVar(value=0.0)
+            ttk.Entry(ops, textvariable=self.start_var, width=9).grid(row=1, column=1, sticky="w")
+            ttk.Label(ops, text="Ende (s):").grid(row=1, column=2, sticky="w", padx=8)
+            self.end_var = tk.DoubleVar(value=0.0)
+            ttk.Entry(ops, textvariable=self.end_var, width=9).grid(row=1, column=3, sticky="w")
+
+            ttk.Button(ops, text="Auf Markierung zuschneiden",
+                       command=self.do_trim).grid(row=1, column=4, padx=4)
+
+            ttk.Label(ops, text="Fade-In (s):").grid(row=2, column=0, sticky="w", padx=8, pady=4)
+            self.fade_in_var = tk.DoubleVar(value=2.0)
+            ttk.Entry(ops, textvariable=self.fade_in_var, width=9).grid(row=2, column=1, sticky="w")
+            ttk.Button(ops, text="Fade-In anwenden",
+                       command=self.do_fade_in).grid(row=2, column=2, padx=4, pady=4)
+
+            ttk.Label(ops, text="Fade-Out (s):").grid(row=3, column=0, sticky="w", padx=8)
+            self.fade_out_var = tk.DoubleVar(value=4.0)
+            ttk.Entry(ops, textvariable=self.fade_out_var, width=9).grid(row=3, column=1, sticky="w")
+            ttk.Button(ops, text="Fade-Out anwenden",
+                       command=self.do_fade_out).grid(row=3, column=2, padx=4)
+
+            ttk.Button(ops, text="Normalisieren (-1 dB)",
+                       command=self.do_normalize).grid(row=2, column=4, padx=4)
+            ttk.Label(ops, text="Verstärkung (dB):").grid(row=3, column=3, sticky="e", padx=8)
+            self.gain_var = tk.DoubleVar(value=0.0)
+            ttk.Entry(ops, textvariable=self.gain_var, width=7).grid(row=3, column=4, sticky="w")
+            ttk.Button(ops, text="Anwenden", command=self.do_gain).grid(row=3, column=5, padx=4)
+
+            save = ttk.Frame(frame)
+            save.grid(row=2, column=0, columnspan=3, pady=(0, 8))
+            ttk.Button(save, text="Zurücksetzen (Original)",
+                       command=self.reset_audio).pack(side="left", padx=4)
+            ttk.Button(save, text="Als WAV speichern …",
+                       command=self.save_wav).pack(side="left", padx=4)
+            ttk.Button(save, text="Als MP3 exportieren …",
+                       command=self.save_mp3).pack(side="left", padx=4)
+
+            ttk.Button(frame, text="Datei laden …",
+                       command=self.load_dialog).grid(row=3, column=0, sticky="w", padx=8, pady=(0, 12))
+
+        # ---------- Statusleiste ----------
+
+        def _build_statusbar(self):
+            bar = ttk.Frame(self)
+            bar.pack(fill="x", side="bottom")
+            ttk.Label(bar, textvariable=self.state_var, width=14).pack(side="left", padx=8)
+            ttk.Label(bar, textvariable=self.status).pack(side="left", padx=8)
+
+        # ---------- Ereignisverarbeitung ----------
+
+        def _poll_events(self):
+            state_names = {"idle": "Bereit", "waiting": "Wartet auf Musik…",
+                           "recording": "AUFNAHME"}
+            try:
+                while True:
+                    kind, value = self.events.get_nowait()
+                    if kind == "level":
+                        self.level_var.set(value)
+                    elif kind == "state":
+                        self.state_var.set(state_names.get(value, value))
+                        if value == "idle":
+                            self.start_btn.config(state="normal")
+                            self.rec_btn.config(state="normal")
+                            self.stop_btn.config(state="disabled")
+                    elif kind == "saved":
+                        self.status.set(f"Gespeichert: {value}")
+                        self.file_list.insert("end", value)
+                        self.file_list.see("end")
+                    elif kind == "error":
+                        self.status.set("Fehler")
+                        messagebox.showerror("Fehler", value)
+            except queue.Empty:
+                pass
+            self.after(80, self._poll_events)
+
+        # ---------- Editor-Aktionen ----------
+
+        def load_dialog(self):
+            p = filedialog.askopenfilename(
+                filetypes=[("Audio", "*.wav"), ("Alle Dateien", "*.*")])
+            if p:
+                self.load_audio(p)
+
+        def load_audio(self, path):
+            try:
+                self.audio = editor.AudioBuffer.load(path)
+            except Exception as exc:
+                messagebox.showerror("Fehler", f"Datei konnte nicht geladen werden:\n{exc}")
+                return
+            self.audio_path = path
+            self.sel_start, self.sel_end = 0.0, self.audio.duration
+            self.start_var.set(0.0)
+            self.end_var.set(self.audio.duration)
+            self.status.set(f"Geladen: {path} ({self.audio.duration:.1f} s)")
+            self.draw_wave()
+
+        def reset_audio(self):
+            if self.audio_path:
+                self.load_audio(self.audio_path)
+
+        def draw_wave(self):
+            c = self.canvas
+            c.delete("all")
+            if self.audio is None:
+                c.create_text(c.winfo_width() // 2 or 300, 120,
+                              text="Keine Datei geladen", fill="#999")
+                return
+            w = max(c.winfo_width(), 100)
+            h = c.winfo_height() or 260
+            mid = h / 2
+            sr = self.audio.samplerate
+            x0 = int(self.sel_start * sr / (self.audio.samples.shape[0] or 1) * w)
+            x1 = int(self.sel_end * sr / (self.audio.samples.shape[0] or 1) * w)
+            c.create_rectangle(x0, 0, x1, h, fill="#2e4053", outline="")
+            for x, (lo, hi) in enumerate(self.audio.envelope(w)):
+                c.create_line(x, mid - abs(hi) * mid * 0.95,
+                              x, mid + abs(lo) * mid * 0.95, fill="#4fd1c5")
+            for frac, color in ((x0 / max(w, 1), "#f6ad55"), (x1 / max(w, 1), "#f6ad55")):
+                c.create_line(int(frac * w), 0, int(frac * w), h, fill=color)
+
+        def _click_start(self, event):
+            if self.audio is None:
+                return
+            w = max(self.canvas.winfo_width(), 1)
+            self.sel_start = event.x / w * self.audio.duration
+            self.start_var.set(round(self.sel_start, 3))
+            self.draw_wave()
+
+        def _click_end(self, event):
+            if self.audio is None:
+                return
+            w = max(self.canvas.winfo_width(), 1)
+            self.sel_end = event.x / w * self.audio.duration
+            self.end_var.set(round(self.sel_end, 3))
+            self.draw_wave()
+
+        def do_trim(self):
+            if self.audio is None:
+                return
+            self.audio.trim_to(self.start_var.get(), self.end_var.get())
+            self.sel_start, self.sel_end = 0.0, self.audio.duration
+            self.start_var.set(0.0)
+            self.end_var.set(self.audio.duration)
+            self.draw_wave()
+
+        def do_fade_in(self):
+            if self.audio is None:
+                return
+            self.audio.apply_fade_in(max(0.0, self.fade_in_var.get()))
+            self.draw_wave()
+
+        def do_fade_out(self):
+            if self.audio is None:
+                return
+            self.audio.apply_fade_out(max(0.0, self.fade_out_var.get()))
+            self.draw_wave()
+
+        def do_normalize(self):
+            if self.audio is None:
+                return
+            self.audio.apply_normalize(-1.0)
+            self.draw_wave()
+
+        def do_gain(self):
+            if self.audio is None:
+                return
+            self.audio.apply_gain(self.gain_var.get())
+            self.draw_wave()
+
+        def _suggest_name(self, ext):
+            base = Path(self.audio_path).stem if self.audio_path else "Bearbeitet"
+            return f"{base}_bearbeitet.{ext}"
+
+        def save_wav(self):
+            if self.audio is None:
+                messagebox.showinfo("Hinweis", "Keine Datei geladen.")
+                return
+            p = filedialog.asksaveasfilename(
+                defaultextension=".wav", initialfile=self._suggest_name("wav"),
+                filetypes=[("WAV", "*.wav")])
+            if p:
+                self.audio.save_wav(p)
+                self.status.set(f"Gespeichert: {p}")
+
+        def save_mp3(self):
+            if self.audio is None:
+                messagebox.showinfo("Hinweis", "Keine Datei geladen.")
+                return
+            p = filedialog.asksaveasfilename(
+                defaultextension=".mp3", initialfile=self._suggest_name("mp3"),
+                filetypes=[("MP3", "*.mp3")])
+            if not p:
+                return
+            try:
+                self.audio.save_mp3(p)
+                self.status.set(f"Exportiert: {p}")
+            except Exception as exc:
+                messagebox.showerror("Fehler", str(exc))
+
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    run()
