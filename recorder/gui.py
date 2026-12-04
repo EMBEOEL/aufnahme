@@ -30,6 +30,7 @@ def run():
 
             self.status = tk.StringVar(value="Bereit.")
             self.level_var = tk.DoubleVar(value=-60.0)
+            self.meter_var = tk.DoubleVar(value=0.0)
             self.state_var = tk.StringVar(value="idle")
 
             notebook = ttk.Notebook(self)
@@ -122,8 +123,8 @@ def run():
             meter = ttk.LabelFrame(frame, text="Pegel")
             meter.grid(row=6, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             meter.columnconfigure(0, weight=1)
-            self.meter_bar = ttk.Progressbar(meter, maximum=0, minimum=-60,
-                                             variable=self.level_var)
+            self.meter_bar = ttk.Progressbar(meter, maximum=60,
+                                             variable=self.meter_var)
             self.meter_bar.pack(fill="x", padx=8, pady=8)
 
             self.file_list = tk.Listbox(frame, height=8)
@@ -333,6 +334,7 @@ def run():
                     kind, value = self.events.get_nowait()
                     if kind == "level":
                         self.level_var.set(value)
+                        self.meter_var.set(min(60.0, max(0.0, value + 60.0)))
                     elif kind == "state":
                         self.state_var.set(state_names.get(value, value))
                         if value == "idle":
