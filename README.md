@@ -62,6 +62,28 @@ Falls die Abhängigkeiten in einer virtuellen Umgebung liegen, nenne sie
 - **MP3-Export:** ffmpeg installieren und in den PATH legen
   (Windows: `winget install ffmpeg`).
 
+## Problemlösung
+
+**„pip install“ schlägt fehl (externally-managed-environment):**
+Aktuelle Distributionen erlauben kein systemweites pip. Virtuelle Umgebung
+verwenden:
+
+```bash
+sudo apt install -y python3-venv python3-tk     # Debian/Ubuntu
+python3 -m venv venv
+./venv/bin/pip install -r requirements.txt
+./venv/bin/python main.py
+./install/install_linux.sh    # nutzt venv automatisch fürs Menü
+```
+
+**ImportError: libtk8.6.so / No module named tkinter:**
+Tk fehlt – unter Debian/Ubuntu mit `sudo apt install python3-tk` nachrüsten
+(Fedora: `sudo dnf install python3-tkinter`, Arch: `sudo pacman -S tk`).
+
+**OSError: cannot load library 'libpulse.so':**
+Sound-Backend fehlt – Debian/Ubuntu: `sudo apt install libpulse0` bzw.
+PipeWire-Pakete nachinstallieren.
+
 ## Bedienung (Wartemodus)
 
 1. Gerät und Speicherordner wählen.

@@ -28,6 +28,12 @@ if [[ ! -f "$APP_DIR/main.py" ]]; then
   exit 1
 fi
 
+if [[ -x "$APP_DIR/venv/bin/python" ]]; then
+  PY="$APP_DIR/venv/bin/python"
+else
+  PY="/usr/bin/env python3"
+fi
+
 mkdir -p "$ICON_DIR" "$DESKTOP_DIR"
 cp "$ICON_SRC" "$ICON_DST"
 
@@ -38,7 +44,7 @@ Version=1.0
 Name=$APP_NAME
 GenericName=Audio-Aufnahme
 Comment=Soundkarten-Aufnahme mit Wartemodus und Editor
-Exec=/usr/bin/env python3 "$APP_DIR/main.py"
+Exec=$PY "$APP_DIR/main.py"
 Path=$APP_DIR
 Icon=$APP_ID
 Terminal=false
@@ -50,6 +56,7 @@ EOF
 update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
 command -v desktop-file-validate >/dev/null 2>&1 && desktop-file-validate "$DESKTOP_DST" || true
 
+echo "Python:      $PY"
 echo "Installiert: $DESKTOP_DST"
 echo "Icon:        $ICON_DST"
 echo "Der Eintrag erscheint nach dem Naechsten Menue-Start (ggf. neu laden)."
