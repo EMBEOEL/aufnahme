@@ -187,7 +187,7 @@ def run():
         def refresh_devices(self):
             devices = capture.list_output_devices()
             self._devices = devices
-            names = [name for _id, name in devices] or \
+            names = [name for _id, name, _ch in devices] or \
                     ["(keine Loopback-Geräte gefunden)"]
             self.device_box["values"] = names
             if devices:
