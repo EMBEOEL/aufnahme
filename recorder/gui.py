@@ -106,9 +106,10 @@ def run():
                 row=3, column=1, sticky="w", padx=8)
 
             ttk.Label(frame, text="Kanäle:").grid(row=4, column=0, sticky="w", padx=8)
-            self.channels = tk.IntVar(value=2)
+            self.channels = tk.StringVar(value="Auto")
             ttk.Combobox(frame, textvariable=self.channels, state="readonly",
-                         values=[1, 2], width=10).grid(row=4, column=1, sticky="w", padx=8)
+                         values=["Auto", "1", "2"], width=10).grid(
+                row=4, column=1, sticky="w", padx=8)
 
             ttk.Label(frame, text="Qualität:").grid(row=5, column=0, sticky="w", padx=8)
             self.quality_box = ttk.Combobox(frame, state="readonly", width=20,
@@ -121,8 +122,14 @@ def run():
                             variable=self.stop_after_track).grid(
                 row=6, column=0, columnspan=3, sticky="w", padx=8)
 
+            self.normalize_rec = tk.BooleanVar(value=False)
+            ttk.Checkbutton(frame, text="Lautstärke der Aufnahmen angleichen "
+                                       "(normalisieren auf −1 dB)",
+                            variable=self.normalize_rec).grid(
+                row=7, column=0, columnspan=3, sticky="w", padx=8)
+
             buttons = ttk.Frame(frame)
-            buttons.grid(row=7, column=0, columnspan=3, pady=12)
+            buttons.grid(row=8, column=0, columnspan=3, pady=12)
             self.start_btn = ttk.Button(buttons, text="Überwachung starten (Wartemodus)",
                                         command=self.start_wait)
             self.start_btn.pack(side="left", padx=4)
@@ -134,14 +141,14 @@ def run():
             self.stop_btn.pack(side="left", padx=4)
 
             meter = ttk.LabelFrame(frame, text="Pegel")
-            meter.grid(row=8, column=0, columnspan=3, sticky="we", padx=8, pady=4)
+            meter.grid(row=9, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             meter.columnconfigure(0, weight=1)
             self.meter_bar = ttk.Progressbar(meter, maximum=60,
                                              variable=self.meter_var)
             self.meter_bar.pack(fill="x", padx=8, pady=8)
 
             live = ttk.LabelFrame(frame, text="Live-Wellenform")
-            live.grid(row=9, column=0, columnspan=3, sticky="we", padx=8, pady=4)
+            live.grid(row=10, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             live.columnconfigure(0, weight=1)
             self.live_canvas = tk.Canvas(live, bg="#222831", height=110)
             self.live_canvas.grid(row=0, column=0, sticky="we", padx=8, pady=(4, 2))
@@ -156,12 +163,12 @@ def run():
                 row=2, column=0, sticky="e", padx=8, pady=(0, 4))
 
             self.file_list = tk.Listbox(frame, height=8)
-            self.file_list.grid(row=10, column=0, columnspan=3, sticky="wes",
+            self.file_list.grid(row=11, column=0, columnspan=3, sticky="wes",
                                 padx=8, pady=(8, 4))
-            frame.rowconfigure(10, weight=1)
+            frame.rowconfigure(11, weight=1)
 
             listbtns = ttk.Frame(frame)
-            listbtns.grid(row=11, column=0, columnspan=3, sticky="we", padx=8, pady=(0, 12))
+            listbtns.grid(row=12, column=0, columnspan=3, sticky="we", padx=8, pady=(0, 12))
             ttk.Button(listbtns, text="Auswahl im Editor öffnen",
                        command=self._open_selected).pack(side="left")
             ttk.Label(listbtns,
@@ -210,18 +217,20 @@ def run():
             if idx < 0:
                 messagebox.showerror("Fehler", "Bitte ein Gerät auswählen.")
                 return
-            device_id, _name = self._devices[idx]
+            device_id, _name, _ch = self._devices[idx]
             bit_depth = 24 if self.quality_box.current() == 1 else 16
+            channels = 0 if self.channels.get() == "Auto" else int(self.channels.get())
             self.recorder.start(
                 device_id=device_id,
                 output_dir=self.dir_var.get(),
                 samplerate=self.samplerate.get(),
-                channels=self.channels.get(),
+                channels=channels,
                 threshold_db=self.threshold.get(),
                 silence_seconds=self.silence.get(),
                 wait_mode=wait_mode,
                 bit_depth=bit_depth,
                 stop_after_track=self.stop_after_track.get(),
+                normalize=self.normalize_rec.get(),
             )
             self.start_btn.config(state="disabled")
             self.rec_btn.config(state="disabled")

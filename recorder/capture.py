@@ -8,6 +8,7 @@ und der Wartezustand wird erneut aktiviert.
 Laueft ohne soundcard-Bibliothek nicht, aber der Editor bleibt nutzbar.
 """
 
+import logging
 import queue
 import threading
 import time
@@ -29,13 +30,17 @@ SILENCE_DB = -60.0
 
 
 def list_output_devices():
-    """Gibt (id, name) fuer alle Ausgabegeraete mit Loopback zurueck."""
+    """Gibt (id, name, kanaele) fuer alle Ausgabegeraete mit Loopback zurueck."""
     if not HAS_SOUNDCARD:
         return []
     devices = []
     for mic in sc.all_microphones(include_loopback=True):
         if mic.isloopback:
-            devices.append((mic.id, mic.name))
+            try:
+                channels = int(mic.channels)
+            except Exception:
+                channels = 2
+            devices.append((mic.id, mic.name, channels))
     return devices
 
 
@@ -60,9 +65,9 @@ class LoopbackRecorder:
         self.recording = False
         self.current_file = None
 
-    def start(self, device_id, output_dir, samplerate=48000, channels=2,
+    def start(self, device_id, output_dir, samplerate=48000, channels=0,
               threshold_db=-40.0, silence_seconds=3.0, wait_mode=True,
-              bit_depth=24, stop_after_track=False):
+              bit_depth=24, stop_after_track=False, normalize=False):
         if self._thread and self._thread.is_alive():
             self.event_queue.put(("error", "Es laeuft bereits eine Aufnahme."))
             return
@@ -72,7 +77,7 @@ class LoopbackRecorder:
         self.current_file = None
         args = (device_id, output_dir, int(samplerate), int(channels),
                 float(threshold_db), float(silence_seconds), bool(wait_mode),
-                int(bit_depth), bool(stop_after_track))
+                int(bit_depth), bool(stop_after_track), bool(normalize))
         self._thread = threading.Thread(target=self._run, args=args, daemon=True)
         self._thread.start()
 
@@ -104,9 +109,17 @@ class LoopbackRecorder:
 
     def _run(self, device_id, output_dir, samplerate, channels,
              threshold_db, silence_seconds, wait_mode, bit_depth,
-             stop_after_track):
+             stop_after_track, normalize):
         try:
             mic = sc.get_microphone(device_id, include_loopback=True)
+            if channels <= 0:
+                try:
+                    channels = max(1, int(mic.channels))
+                except Exception:
+                    channels = 2
+            log = logging.getLogger(__name__)
+            log.info("Aufnahme: Geraet='%s', %d Kanaele, %d Hz", mic.name,
+                     channels, samplerate)
             state = "waiting" if wait_mode else "recording"
             self._emit("state", state)
             chunks = []
@@ -116,6 +129,8 @@ class LoopbackRecorder:
             live_frames = 0
             total_frames = 0
             read_count = 0
+            last_raw = None
+            dup_count = 0
             max_live_frames = int(samplerate * 30)
 
             with mic.recorder(samplerate=samplerate, channels=channels,
@@ -123,7 +138,24 @@ class LoopbackRecorder:
                 while not self._stop.is_set():
                     data = rec.record(numframes=BLOCKSIZE * 4)
                     data = np.asarray(data, dtype=np.float64)
+                    peak_raw = float(np.max(np.abs(data))) if data.size else 0.0
+                    if peak_raw > 4.0:
+                        data = data / 32768.0
+                    raw = data.tobytes()
+                    if raw == last_raw:
+                        dup_count += 1
+                    else:
+                        dup_count = 0
+                        last_raw = raw
                     level = rms_to_db(float(np.sqrt(np.mean(data ** 2))))
+                    stale = dup_count >= 20
+                    if stale:
+                        level = min(level, SILENCE_DB)
+                    read_count += 1
+                    if read_count % 120 == 0:
+                        log.info("Diagnose: level=%.1f dB, peak=%.3f, "
+                                 "duplikatpuffer=%d, status=%s",
+                                 level, peak_raw, dup_count, state)
                     self._emit("level", float(level))
 
                     if state == "waiting":
@@ -160,7 +192,8 @@ class LoopbackRecorder:
                             time.monotonic() - last_sound >= silence_seconds:
                         state = "waiting" if wait_mode else "idle"
                         self._emit("state", state)
-                        self._save(chunks, samplerate, file_path, bit_depth)
+                        self._save(chunks, samplerate, file_path, bit_depth,
+                                   normalize)
                         chunks = []
                         file_path = None
                         self.current_file = None
@@ -170,23 +203,23 @@ class LoopbackRecorder:
                             break
 
             if chunks and file_path is not None:
-                self._save(chunks, samplerate, file_path, bit_depth)
+                self._save(chunks, samplerate, file_path, bit_depth, normalize)
                 self.current_file = None
             self._emit("state", "idle")
         except Exception as exc:
             self._emit("error", str(exc))
             self._emit("state", "idle")
 
-    def _save(self, chunks, samplerate, file_path, bit_depth=16):
+    def _save(self, chunks, samplerate, file_path, bit_depth=16,
+              normalize=False):
         try:
             from .editor import AudioBuffer
             audio = np.concatenate(chunks, axis=0)
             if audio.ndim == 1:
                 audio = audio[:, np.newaxis]
-            peak = float(np.max(np.abs(audio))) if audio.size else 0.0
-            if peak > 1.0:
-                audio = audio / peak
-            buf = AudioBuffer(np.clip(audio, -1.0, 1.0), samplerate)
+            buf = AudioBuffer(audio, samplerate)
+            if normalize:
+                buf.apply_normalize(-1.0)
             buf.save_wav(str(file_path), bit_depth=bit_depth)
             self._emit("saved", str(file_path))
         except Exception as exc:
