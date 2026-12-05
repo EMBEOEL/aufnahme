@@ -33,7 +33,7 @@ def run():
 
             self.status = tk.StringVar(value="Bereit.")
             self.time_var = tk.StringVar(value="00:00")
-            self.remaining_var = tk.StringVar(value="")
+            self.duration_var = tk.StringVar(value="")
             self._state = "idle"
             self._got_wave = False
             self.level_var = tk.DoubleVar(value=-60.0)
@@ -198,9 +198,9 @@ def run():
                 row=1, column=0, sticky="w", padx=8, pady=(0, 4))
             ttk.Label(live, textvariable=self.time_var, font=("TkDefaultFont", 12, "bold")).grid(
                 row=1, column=0, sticky="e", padx=8, pady=(0, 4))
-            ttk.Label(live, text="Restlaufzeit:").grid(
+            ttk.Label(live, text="Gesamtdauer:").grid(
                 row=2, column=0, sticky="w", padx=8, pady=(0, 4))
-            ttk.Label(live, textvariable=self.remaining_var,
+            ttk.Label(live, textvariable=self.duration_var,
                       font=("TkDefaultFont", 10, "bold"), foreground="#f6ad55").grid(
                 row=2, column=0, sticky="e", padx=8, pady=(0, 4))
 
@@ -234,7 +234,7 @@ def run():
                 ("pegel", getattr(self, "meter_bar", None)),
                 ("live-wellenform", getattr(self, "live_canvas", None)),
                 ("aufnahmezeit", getattr(self, "time_var", None)),
-                ("restzeit", getattr(self, "remaining_var", None)),
+                ("gesamtdauer", getattr(self, "duration_var", None)),
                 ("dateiliste", getattr(self, "file_list", None)),
                 ("update-button", getattr(self, "update_btn", None)),
                 ("qualitaet", getattr(self, "quality_box", None)),
@@ -259,6 +259,17 @@ def run():
             if hasattr(self, "gain_label"):
                 self.gain_label.config(text=f"{self.gain.get():+.0f} dB")
 
+        def _audio_duration_text(self, path):
+            try:
+                from mutagen import File as mutagen_file
+                info = mutagen_file(str(path))
+                if info is None or info.info.length <= 0:
+                    return ""
+                secs = int(round(info.info.length))
+                return f"{secs // 60}:{secs % 60:02d}"
+            except Exception:
+                return ""
+
         def _live_hint(self):
             self.live_canvas.delete("all")
             self.live_canvas.update_idletasks()
@@ -278,10 +289,16 @@ def run():
             self.device_box["values"] = names
             if devices:
                 target = None
-                def_id = capture.default_output_id()
+                def_id, def_name = capture.default_output()
                 if def_id is not None:
                     for i, (d_id, _n, _c) in enumerate(devices):
                         if d_id == def_id:
+                            target = i
+                            break
+                if target is None and def_name:
+                    for i, (d_id, n, _c) in enumerate(devices):
+                        clean = n.replace("Monitor of ", "").strip()
+                        if n == def_name or clean == def_name or def_name in n:
                             target = i
                             break
                 if target is None and keep_selection and previous in names:
@@ -289,6 +306,9 @@ def run():
                 if target is None:
                     target = 0
                 self.device_box.current(target)
+                logging.getLogger(__name__).info(
+                    "Geraetewahl: '%s' (Standard-Ausgabe: %s)",
+                    self.device_box.get(), def_name or "unbekannt")
 
         def choose_dir(self):
             d = filedialog.askdirectory(initialdir=self.dir_var.get())
@@ -529,21 +549,17 @@ def run():
             elif kind == "wave":
                 if not self._got_wave:
                     self._got_wave = True
+                    peak = max((abs(v) for pair in value for v in pair),
+                               default=0.0)
                     logging.getLogger(__name__).info(
-                        "Erste Wellenform-Daten empfangen")
+                        "Erste Wellenform-Daten empfangen (peak=%.4f)", peak)
                 self._draw_live_wave(value)
                 self.time_var.set(self._format_time(elapsed))
-                remaining = event[3] if len(event) > 3 else None
-                if remaining is not None:
-                    self.remaining_var.set(f"{remaining:.0f} s")
-                else:
-                    self.remaining_var.set("–" if self._state == "recording" else "")
             elif kind == "state":
                 self._state = value
                 self.state_var.set(state_names.get(value, value))
-                if value in ("idle", "waiting"):
-                    self.remaining_var.set("")
                 if value == "recording":
+                    self.duration_var.set("")
                     self._start_time_ticker()
                 if value in ("idle", "waiting"):
                     self._stop_time_ticker(reset=(value == "idle"))
@@ -556,6 +572,7 @@ def run():
                     self.time_var.set("00:00")
             elif kind == "saved":
                 self.status.set(f"Gespeichert: {value}")
+                self.duration_var.set(self._audio_duration_text(value))
                 self.file_list.insert("end", value)
                 self.file_list.selection_clear(0, "end")
                 self.file_list.selection_set("end")
@@ -623,6 +640,14 @@ def run():
             w = max(c.winfo_width(), 100)
             h = c.winfo_height() or 110
             mid = h / 2
+            env_peak = max((abs(v) for pair in env for v in pair), default=0.0)
+            if env_peak < 0.003:
+                c.create_text(
+                    w // 2, mid, fill="#e05555",
+                    text="Kein Signal am gewählten Gerät – "
+                         "bitte anderes Gerät wählen (Gerät prüfen)",
+                    font=("TkDefaultFont", 11))
+                return
             n = len(env)
             for i, (lo, hi) in enumerate(env):
                 x0 = int(i * w / n)
@@ -691,9 +716,12 @@ def run():
             dlg.title("Tags")
             dlg.transient(self)
             dlg.grab_set()
-            dlg.geometry("560x460")
+            dlg.geometry("560x440")
+            dlg.minsize(520, 400)
+            btns = ttk.Frame(dlg)
+            btns.pack(side="bottom", fill="x", padx=10, pady=8)
             frame = ttk.Frame(dlg)
-            frame.pack(fill="both", expand=True, padx=10, pady=8)
+            frame.pack(fill="both", expand=True, padx=10, pady=(8, 0))
             frame.columnconfigure(0, weight=1)
 
             search = ttk.LabelFrame(frame,
@@ -728,6 +756,7 @@ def run():
             def reveal_manual(note=None):
                 if not manual.winfo_manager():
                     manual.grid(row=1, column=0, sticky="we", pady=(8, 0))
+                    dlg.geometry("560x780")
                 if note:
                     search_status.set(note)
 
@@ -788,12 +817,11 @@ def run():
                 for k, v in entries.items():
                     result[k] = v.get().strip()
                 dlg.destroy()
-            btns = ttk.Frame(frame)
-            btns.grid(row=2, column=0, sticky="we", pady=(10, 0))
             ttk.Button(btns, text="Speichern", command=ok).pack(side="right")
             ttk.Button(btns, text="Abbrechen",
                        command=dlg.destroy).pack(side="right", padx=(0, 8))
             dlg.bind("<Return>", lambda _e: ok())
+            dlg.bind("<Escape>", lambda _e: dlg.destroy())
             if initial.get("title", "").strip():
                 dlg.after(200, do_search)
             dlg.wait_window()
@@ -913,6 +941,14 @@ def run():
 
         def save_mp3(self):
             if not self._ensure_audio_loaded():
+                return
+            import shutil
+            if shutil.which("ffmpeg") is None:
+                messagebox.showerror(
+                    "MP3-Export",
+                    "ffmpeg ist nicht installiert.\n"
+                    "Bitte installieren (sudo apt install ffmpeg) "
+                    "oder als WAV speichern.")
                 return
             tags = self._tag_dialog(self._collect_tags())
             if tags is None:

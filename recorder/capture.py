@@ -46,12 +46,18 @@ def list_output_devices():
 
 def default_output_id():
     """ID des aktuell Standard-Ausgabegeraets (Lautsprecher/Kopfhoerer)."""
+    return default_output()[0]
+
+
+def default_output():
+    """(id, name) des Standard-Ausgabegeraets, sonst (None, None)."""
     if not HAS_SOUNDCARD:
-        return None
+        return None, None
     try:
-        return sc.default_speaker().id
+        speaker = sc.default_speaker()
+        return speaker.id, speaker.name
     except Exception:
-        return None
+        return None, None
 
 
 def rms_to_db(rms):
