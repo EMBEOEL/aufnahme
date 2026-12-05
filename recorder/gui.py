@@ -183,7 +183,7 @@ def run():
                 row=1, column=0, sticky="w", padx=8, pady=(0, 4))
             ttk.Label(live, textvariable=self.time_var, font=("TkDefaultFont", 12, "bold")).grid(
                 row=1, column=0, sticky="e", padx=8, pady=(0, 4))
-            ttk.Label(live, text="Stop in (bei Stille):" ).grid(
+            ttk.Label(live, text="Restlaufzeit:").grid(
                 row=2, column=0, sticky="w", padx=8, pady=(0, 4))
             ttk.Label(live, textvariable=self.remaining_var,
                       font=("TkDefaultFont", 10, "bold"), foreground="#f6ad55").grid(
