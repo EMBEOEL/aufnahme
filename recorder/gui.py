@@ -17,8 +17,8 @@ def run():
         def __init__(self):
             super().__init__()
             self.title("Musik-Recorder")
-            self.geometry("880x640")
-            self.minsize(760, 560)
+            self.geometry("900x760")
+            self.minsize(800, 640)
             self._set_icon()
 
             self.events = queue.Queue()
@@ -99,37 +99,33 @@ def run():
             ttk.Spinbox(opts, from_=0.5, to=30, increment=0.5,
                         textvariable=self.silence, width=6).grid(row=2, column=1, sticky="w", padx=8)
 
-            ttk.Label(frame, text="Abtastrate:").grid(row=3, column=0, sticky="w", padx=8)
+            settings = ttk.Frame(frame)
+            settings.grid(row=3, column=0, columnspan=3, sticky="we", padx=8, pady=2)
+            ttk.Label(settings, text="Abtastrate:").pack(side="left")
             self.samplerate = tk.IntVar(value=48000)
-            ttk.Combobox(frame, textvariable=self.samplerate, state="readonly",
-                         values=[44100, 48000, 96000], width=10).grid(
-                row=3, column=1, sticky="w", padx=8)
-
-            ttk.Label(frame, text="Kanäle:").grid(row=4, column=0, sticky="w", padx=8)
+            ttk.Combobox(settings, textvariable=self.samplerate, state="readonly",
+                         values=[44100, 48000, 96000], width=7).pack(side="left", padx=(2, 12))
+            ttk.Label(settings, text="Kanäle:").pack(side="left")
             self.channels = tk.StringVar(value="Auto")
-            ttk.Combobox(frame, textvariable=self.channels, state="readonly",
-                         values=["Auto", "1", "2"], width=10).grid(
-                row=4, column=1, sticky="w", padx=8)
-
-            ttk.Label(frame, text="Qualität:").grid(row=5, column=0, sticky="w", padx=8)
-            self.quality_box = ttk.Combobox(frame, state="readonly", width=20,
+            ttk.Combobox(settings, textvariable=self.channels, state="readonly",
+                         values=["Auto", "1", "2"], width=6).pack(side="left", padx=(2, 12))
+            ttk.Label(settings, text="Qualität:").pack(side="left")
+            self.quality_box = ttk.Combobox(settings, state="readonly", width=16,
                                             values=["Gut (16 bit)", "Sehr gut (24 bit)"])
             self.quality_box.current(1)
-            self.quality_box.grid(row=5, column=1, sticky="w", padx=8)
+            self.quality_box.pack(side="left", padx=2)
 
+            checks = ttk.Frame(frame)
+            checks.grid(row=4, column=0, columnspan=3, sticky="we", padx=8, pady=2)
             self.stop_after_track = tk.BooleanVar(value=True)
-            ttk.Checkbutton(frame, text="Nach Liedende stoppen (eine Datei pro Song)",
-                            variable=self.stop_after_track).grid(
-                row=6, column=0, columnspan=3, sticky="w", padx=8)
-
+            ttk.Checkbutton(checks, text="Nach Liedende stoppen",
+                            variable=self.stop_after_track).pack(side="left", padx=(0, 12))
             self.normalize_rec = tk.BooleanVar(value=False)
-            ttk.Checkbutton(frame, text="Lautstärke der Aufnahmen angleichen "
-                                       "(normalisieren auf −1 dB)",
-                            variable=self.normalize_rec).grid(
-                row=7, column=0, columnspan=3, sticky="w", padx=8)
+            ttk.Checkbutton(checks, text="Lautstärke angleichen (−1 dB)",
+                            variable=self.normalize_rec).pack(side="left")
 
             buttons = ttk.Frame(frame)
-            buttons.grid(row=8, column=0, columnspan=3, pady=12)
+            buttons.grid(row=5, column=0, columnspan=3, pady=8)
             self.start_btn = ttk.Button(buttons, text="Überwachung starten (Wartemodus)",
                                         command=self.start_wait)
             self.start_btn.pack(side="left", padx=4)
@@ -141,16 +137,16 @@ def run():
             self.stop_btn.pack(side="left", padx=4)
 
             meter = ttk.LabelFrame(frame, text="Pegel")
-            meter.grid(row=9, column=0, columnspan=3, sticky="we", padx=8, pady=4)
+            meter.grid(row=6, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             meter.columnconfigure(0, weight=1)
             self.meter_bar = ttk.Progressbar(meter, maximum=60,
                                              variable=self.meter_var)
             self.meter_bar.pack(fill="x", padx=8, pady=8)
 
             live = ttk.LabelFrame(frame, text="Live-Wellenform")
-            live.grid(row=10, column=0, columnspan=3, sticky="we", padx=8, pady=4)
+            live.grid(row=7, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             live.columnconfigure(0, weight=1)
-            self.live_canvas = tk.Canvas(live, bg="#222831", height=110)
+            self.live_canvas = tk.Canvas(live, bg="#222831", height=90)
             self.live_canvas.grid(row=0, column=0, sticky="we", padx=8, pady=(4, 2))
             ttk.Label(live, text="Aufnahmezeit:").grid(
                 row=1, column=0, sticky="w", padx=8, pady=(0, 4))
@@ -162,13 +158,13 @@ def run():
                       font=("TkDefaultFont", 10, "bold"), foreground="#f6ad55").grid(
                 row=2, column=0, sticky="e", padx=8, pady=(0, 4))
 
-            self.file_list = tk.Listbox(frame, height=8)
-            self.file_list.grid(row=11, column=0, columnspan=3, sticky="wes",
+            self.file_list = tk.Listbox(frame, height=6)
+            self.file_list.grid(row=8, column=0, columnspan=3, sticky="wes",
                                 padx=8, pady=(8, 4))
-            frame.rowconfigure(11, weight=1)
+            frame.rowconfigure(8, weight=1)
 
             listbtns = ttk.Frame(frame)
-            listbtns.grid(row=12, column=0, columnspan=3, sticky="we", padx=8, pady=(0, 12))
+            listbtns.grid(row=9, column=0, columnspan=3, sticky="we", padx=8, pady=(0, 8))
             ttk.Button(listbtns, text="Auswahl im Editor öffnen",
                        command=self._open_selected).pack(side="left")
             ttk.Label(listbtns,
@@ -492,6 +488,8 @@ def run():
             return {key: var.get().strip() for key, var in self.tag_vars.items()}
 
         def write_tags_to_file(self):
+            if self.audio is None and not self._ensure_audio_loaded():
+                return
             if not self.audio_path:
                 messagebox.showinfo("Hinweis",
                                     "Keine Datei geladen – Tags beziehen sich auf "
@@ -683,9 +681,26 @@ def run():
             base = Path(self.audio_path).stem if self.audio_path else "Bearbeitet"
             return f"{base}_bearbeitet.{ext}"
 
+        def _ensure_audio_loaded(self):
+            if self.audio is not None:
+                return True
+            if not messagebox.askyesno(
+                    "Keine Aufnahme geladen",
+                    "Es ist keine Aufnahme geladen. Jetzt eine Aufnahme laden?\n\n"
+                    "(Die Aufnahmen liegen automatisch im Aufnahme-Ordner – "
+                    "dort liegt auch deine zuletzt aufgenommene Datei.)"):
+                return False
+            start_dir = self.dir_var.get() if hasattr(self, "dir_var") else str(Path.home())
+            p = filedialog.askopenfilename(
+                initialdir=start_dir,
+                filetypes=[("Audio", "*.wav"), ("Alle Dateien", "*.*")])
+            if not p:
+                return False
+            self.load_audio(p)
+            return self.audio is not None
+
         def save_wav(self):
-            if self.audio is None:
-                messagebox.showinfo("Hinweis", "Keine Datei geladen.")
+            if not self._ensure_audio_loaded():
                 return
             p = filedialog.asksaveasfilename(
                 defaultextension=".wav", initialfile=self._suggest_name("wav"),
@@ -701,8 +716,7 @@ def run():
             self.status.set(f"Gespeichert: {p}")
 
         def save_mp3(self):
-            if self.audio is None:
-                messagebox.showinfo("Hinweis", "Keine Datei geladen.")
+            if not self._ensure_audio_loaded():
                 return
             p = filedialog.asksaveasfilename(
                 defaultextension=".mp3", initialfile=self._suggest_name("mp3"),
