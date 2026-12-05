@@ -6,6 +6,7 @@ def run():
     import queue
     import subprocess
     import threading
+    import time
     import tkinter as tk
     from pathlib import Path
     from tkinter import filedialog, messagebox, ttk
@@ -19,8 +20,8 @@ def run():
         def __init__(self):
             super().__init__()
             self.title(f"Musik-Recorder {app_version}")
-            self.geometry("900x760")
-            self.minsize(800, 640)
+            self.geometry("900x830")
+            self.minsize(800, 700)
             self._set_icon()
 
             self.events = queue.Queue()
@@ -177,7 +178,7 @@ def run():
             live = ttk.LabelFrame(frame, text="Live-Wellenform")
             live.grid(row=7, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             live.columnconfigure(0, weight=1)
-            self.live_canvas = tk.Canvas(live, bg="#222831", height=90)
+            self.live_canvas = tk.Canvas(live, bg="#222831", height=150)
             self.live_canvas.grid(row=0, column=0, sticky="we", padx=8, pady=(4, 2))
             ttk.Label(live, text="Aufnahmezeit:").grid(
                 row=1, column=0, sticky="w", padx=8, pady=(0, 4))
@@ -198,9 +199,12 @@ def run():
             listbtns.grid(row=9, column=0, columnspan=3, sticky="we", padx=8, pady=(0, 8))
             ttk.Button(listbtns, text="Auswahl im Editor öffnen",
                        command=self._open_selected).pack(side="left")
+            ttk.Button(listbtns, text="Auswahl löschen",
+                       command=self.delete_selected).pack(side="left", padx=6)
+            ttk.Button(listbtns, text="Liste leeren (Dateien bleiben)",
+                       command=self.clear_list).pack(side="left")
             ttk.Label(listbtns,
-                      text="Aufnahmen werden automatisch im Aufnahme-Ordner gespeichert. "
-                           "Zum Bearbeiten/Exportieren oben auswählen.",
+                      text="Aufnahmen liegen automatisch im Aufnahme-Ordner.",
                       foreground="#666").pack(side="left", padx=8)
             self.file_list.bind("<Double-1>", self._open_selected)
 
@@ -239,14 +243,18 @@ def run():
             if hasattr(self, "threshold_label"):
                 self.threshold_label.config(text=f"{self.threshold.get():.0f} dB")
 
-        def refresh_devices(self):
+        def refresh_devices(self, keep_selection=False):
+            previous = self.device_box.get() if keep_selection else None
             devices = capture.list_output_devices()
             self._devices = devices
             names = [name for _id, name, _ch in devices] or \
                     ["(keine Loopback-Geräte gefunden)"]
             self.device_box["values"] = names
             if devices:
-                self.device_box.current(0)
+                if previous and previous in names:
+                    self.device_box.set(previous)
+                else:
+                    self.device_box.current(0)
 
         def choose_dir(self):
             d = filedialog.askdirectory(initialdir=self.dir_var.get())
@@ -260,6 +268,7 @@ def run():
             self._start_rec(wait_mode=False)
 
         def _start_rec(self, wait_mode):
+            self.refresh_devices(keep_selection=True)
             if not capture.HAS_SOUNDCARD:
                 messagebox.showerror(
                     "Fehler", "Die Bibliothek 'soundcard' ist nicht installiert.\n"
@@ -383,7 +392,10 @@ def run():
                 tags.columnconfigure(col, weight=1)
             ttk.Button(tags, text="Tags in geladene Datei schreiben",
                        command=self.write_tags_to_file).grid(
-            row=3, column=0, columnspan=4, pady=(2, 6))
+                row=3, column=0, columnspan=2, sticky="w", padx=8, pady=(2, 6))
+            ttk.Button(tags, text="Tags bearbeiten (Internet-Suche) …",
+                       command=self.edit_tags_dialog).grid(
+                row=3, column=2, columnspan=2, sticky="e", padx=8, pady=(2, 6))
 
             ttk.Button(frame, text="Datei laden …",
                        command=self.load_dialog).grid(row=4, column=0, sticky="w", padx=8, pady=(0, 12))
@@ -492,6 +504,10 @@ def run():
                 self.state_var.set(state_names.get(value, value))
                 if value in ("idle", "waiting"):
                     self.remaining_var.set("")
+                if value == "recording":
+                    self._start_time_ticker()
+                if value in ("idle", "waiting"):
+                    self._stop_time_ticker(reset=(value == "idle"))
                 if value == "idle":
                     self.start_btn.config(state="normal")
                     self.rec_btn.config(state="normal")
@@ -507,6 +523,52 @@ def run():
             elif kind == "error":
                 self.status.set(f"Fehler: {value}")
                 messagebox.showerror("Fehler", value)
+
+        def _start_time_ticker(self):
+            self._stop_time_ticker(reset=False)
+            self._rec_start = time.monotonic()
+            self._tick_time()
+
+        def _stop_time_ticker(self, reset=True):
+            job = getattr(self, "_timer_job", None)
+            if job is not None:
+                self.after_cancel(job)
+                self._timer_job = None
+            if reset:
+                self.time_var.set("00:00")
+
+        def _tick_time(self):
+            if self._state == "recording":
+                elapsed = time.monotonic() - getattr(self, "_rec_start", time.monotonic())
+                self.time_var.set(self._format_time(elapsed))
+                self._timer_job = self.after(1000, self._tick_time)
+
+        def delete_selected(self):
+            sel = self.file_list.curselection()
+            if not sel:
+                messagebox.showinfo("Hinweis", "Bitte zuerst eine Aufnahme in der Liste auswählen.")
+                return
+            path = self.file_list.get(sel[0])
+            if not messagebox.askyesno("Aufnahme löschen", f"Diese Datei wirklich löschen?\n\n{path}"):
+                return
+            try:
+                Path(path).unlink()
+            except Exception as exc:
+                messagebox.showerror("Fehler", f"Datei konnte nicht gelöscht werden:\n{exc}")
+                return
+            self.file_list.delete(sel[0])
+            self.status.set(f"Gelöscht: {path}")
+
+        def clear_list(self):
+            if not self.file_list.size():
+                return
+            if not messagebox.askyesno(
+                    "Liste leeren",
+                    "Alle Einträge aus der Liste entfernen?\n"
+                    "(Die Dateien bleiben im Aufnahme-Ordner erhalten.)"):
+                return
+            self.file_list.delete(0, "end")
+            self.status.set("Liste geleert (Dateien bleiben erhalten).")
 
         @staticmethod
         def _format_time(seconds):
@@ -574,6 +636,15 @@ def run():
                 self.status.set(f"Tags geschrieben: {path}")
             except Exception as exc:
                 messagebox.showerror("Fehler", f"Tags konnten nicht geschrieben werden:\n{exc}")
+
+        def edit_tags_dialog(self):
+            if not self._ensure_audio_loaded():
+                return
+            tags = self._tag_dialog(self._collect_tags())
+            if tags is None:
+                return
+            self._fill_tag_vars(tags)
+            self._save_tags(self.audio_path, tags)
 
         def _tag_dialog(self, initial):
             dlg = tk.Toplevel(self)
@@ -773,13 +844,13 @@ def run():
         def save_wav(self):
             if not self._ensure_audio_loaded():
                 return
+            tags = self._tag_dialog(self._collect_tags())
+            if tags is None:
+                return
             p = filedialog.asksaveasfilename(
                 defaultextension=".wav", initialfile=self._suggest_name("wav"),
                 filetypes=[("WAV", "*.wav")])
             if not p:
-                return
-            tags = self._tag_dialog(self._collect_tags())
-            if tags is None:
                 return
             depth = 24 if self.depth_box.current() == 1 else 16
             self.audio.save_wav(p, bit_depth=depth)
@@ -789,13 +860,13 @@ def run():
         def save_mp3(self):
             if not self._ensure_audio_loaded():
                 return
+            tags = self._tag_dialog(self._collect_tags())
+            if tags is None:
+                return
             p = filedialog.asksaveasfilename(
                 defaultextension=".mp3", initialfile=self._suggest_name("mp3"),
                 filetypes=[("MP3", "*.mp3")])
             if not p:
-                return
-            tags = self._tag_dialog(self._collect_tags())
-            if tags is None:
                 return
             try:
                 self.audio.save_mp3(p)

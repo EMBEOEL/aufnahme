@@ -22,6 +22,14 @@ Dienstes beachten.
 - **Nach Liedende stoppen:** optional endet die Aufnahme nach jedem Song
   automatisch (eine Datei pro Titel). Ohne diese Option läuft die Überwachung
   weiter und legt pro Titel eine eigene Datei an.
+- **Robuste Pegelerkennung:** wiederholte Loopback-Puffer (manche Treiber
+  halten bei Stille den letzten Puffer fest) werden als Stille gewertet,
+  unskalierte Rohdaten werden automatisch korrigiert, Kanäle können auf
+  „Auto“ bleiben. Optional werden Aufnahmen auf −1 dB normalisiert.
+- **Dateiverwaltung:** Aufnahmen einzeln löschen (inkl. Datei) oder die
+  Liste leeren; Kopfhörer/Lautsprecher erscheinen beim Einstecken nach
+  „Aktualisieren“ bzw. spätestens beim Start der Überwachung als eigene
+  Loopback-Geräte in der Auswahlliste.
 - **Sofort-Aufnahme** per Knopfdruck als Alternative.
 - **Pegelanzeige** und Live-Status (Wartet / Aufnahme).
 - **Live-Wellenform und Aufnahmezeit** während der Aufnahme (30-Sekunden-
@@ -94,6 +102,24 @@ python3 -m venv venv
 **ImportError: libtk8.6.so / No module named tkinter:**
 Tk fehlt – unter Debian/Ubuntu mit `sudo apt install python3-tk` nachrüsten
 (Fedora: `sudo dnf install python3-tkinter`, Arch: `sudo pacman -S tk`).
+
+**Pegel immer voll, obwohl kein Ton spielt / konstante Lautstärke:**
+Die App erkennt jetzt wiederholte („eingefrorene“) Puffer und wertet sie als
+Stille; Kanäle auf „Auto“ lassen. Bleibt das Problem, in `musik-recorder.log`
+nachsehen – dort loggt die App alle 5 s Pegel, Peak und Pufferstatus
+(„Diagnose“).
+
+**Wo stehen die Diagnose-Zeilen?**
+Alle Logs liegen in `~/aufnahme/musik-recorder.log`:
+
+```bash
+grep Diagnose ~/aufnahme/musik-recorder.log | tail -8
+```
+
+- `UI-Diagnose:` erscheint ~2 s nach jedem App-Start (Sichtbarkeit aller
+  Elemente, Bildschirm-/Fenstergröße).
+- `Diagnose:` erscheint nur während einer aktiven Aufnahme, alle ~5 s
+  (Pegel in dB, Peak, Anzahl eingefrorener Puffer, Status).
 
 **OSError: cannot load library 'libpulse.so':**
 Sound-Backend fehlt – Debian/Ubuntu: `sudo apt install libpulse0` bzw.
