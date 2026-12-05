@@ -12,11 +12,12 @@ def run():
     import numpy as np
 
     from . import capture, editor, tags_lookup, updater
+    from . import __version__ as app_version
 
     class App(tk.Tk):
         def __init__(self):
             super().__init__()
-            self.title("Musik-Recorder")
+            self.title(f"Musik-Recorder {app_version}")
             self.geometry("900x760")
             self.minsize(800, 640)
             self._set_icon()
@@ -334,6 +335,7 @@ def run():
         def _build_statusbar(self):
             bar = ttk.Frame(self)
             bar.pack(fill="x", side="bottom")
+            ttk.Label(bar, text=f"v{app_version}", foreground="#666").pack(side="left", padx=8)
             ttk.Label(bar, textvariable=self.state_var, width=14).pack(side="left", padx=8)
             ttk.Label(bar, textvariable=self.status).pack(side="left", padx=8)
             self.update_btn = ttk.Button(bar, text="Update prüfen",
@@ -360,7 +362,8 @@ def run():
             self.update_btn.config(state="normal")
             if available:
                 text = (f"Neue Version {remote['short']} ({remote['date']}) verfügbar.\n"
-                        f"Lokal: {local_label}\n\nJetzt aktualisieren?")
+                        f"Installierte Version: {app_version} (Lokal: {local_label})\n\n"
+                        f"Jetzt aktualisieren?")
                 if messagebox.askyesno("Update verfügbar", text):
                     self.update_btn.config(state="disabled")
                     self.status.set("Update wird geladen …")
@@ -371,7 +374,7 @@ def run():
                 messagebox.showinfo(
                     "Update",
                     f"Du bist auf dem neuesten Stand "
-                    f"({remote['short']}, {remote['date']}).")
+                    f"(Version {app_version}, {remote['short']}, {remote['date']}).")
 
         def _update_apply_worker(self, sha):
             try:
