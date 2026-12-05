@@ -44,6 +44,16 @@ def list_output_devices():
     return devices
 
 
+def default_output_id():
+    """ID des aktuell Standard-Ausgabegeraets (Lautsprecher/Kopfhoerer)."""
+    if not HAS_SOUNDCARD:
+        return None
+    try:
+        return sc.default_speaker().id
+    except Exception:
+        return None
+
+
 def rms_to_db(rms):
     return 20.0 * np.log10(rms + 1e-10)
 

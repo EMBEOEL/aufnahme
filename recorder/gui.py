@@ -35,6 +35,7 @@ def run():
             self.time_var = tk.StringVar(value="00:00")
             self.remaining_var = tk.StringVar(value="")
             self._state = "idle"
+            self._got_wave = False
             self.level_var = tk.DoubleVar(value=-60.0)
             self.meter_var = tk.DoubleVar(value=0.0)
             self.state_var = tk.StringVar(value="idle")
@@ -145,18 +146,22 @@ def run():
             self.quality_box = ttk.Combobox(settings, state="readonly", width=16,
                                             values=["Gut (16 bit)", "Sehr gut (24 bit)"])
             self.quality_box.current(1)
-            self.quality_box.pack(side="left", padx=(2, 12))
-            ttk.Label(settings, text="Aufnahme-Pegel (dB):").pack(side="left")
+            self.quality_box.pack(side="left", padx=2)
+
+            gainrow = ttk.Frame(frame)
+            gainrow.grid(row=4, column=0, columnspan=3, sticky="we", padx=8, pady=2)
+            ttk.Label(gainrow, text="Aufnahme-Pegel (dB):").pack(side="left")
             self.gain = tk.DoubleVar(value=0.0)
-            self.gain_scale = ttk.Scale(settings, from_=-20, to=20,
+            self.gain_scale = ttk.Scale(gainrow, from_=-20, to=20,
                                         variable=self.gain,
                                         command=lambda _e: self._update_gain_label())
-            self.gain_scale.pack(side="left", padx=(2, 4))
-            self.gain_label = ttk.Label(settings, text="0 dB", width=6)
+            self.gain_scale.pack(side="left", fill="x", expand=True, padx=(8, 8))
+            self.gain_label = ttk.Label(gainrow, text="0 dB", width=6)
             self.gain_label.pack(side="left")
 
             checks = ttk.Frame(frame)
-            checks.grid(row=4, column=0, columnspan=3, sticky="we", padx=8, pady=2)
+
+            checks.grid(row=5, column=0, columnspan=3, sticky="we", padx=8, pady=2)
             self.stop_after_track = tk.BooleanVar(value=True)
             ttk.Checkbutton(checks, text="Nach Liedende stoppen",
                             variable=self.stop_after_track).pack(side="left", padx=(0, 12))
@@ -165,7 +170,7 @@ def run():
                             variable=self.normalize_rec).pack(side="left")
 
             buttons = ttk.Frame(frame)
-            buttons.grid(row=5, column=0, columnspan=3, pady=8)
+            buttons.grid(row=6, column=0, columnspan=3, pady=8)
             self.start_btn = ttk.Button(buttons, text="Überwachung starten (Wartemodus)",
                                         command=self.start_wait)
             self.start_btn.pack(side="left", padx=4)
@@ -177,16 +182,17 @@ def run():
             self.stop_btn.pack(side="left", padx=4)
 
             meter = ttk.LabelFrame(frame, text="Pegel")
-            meter.grid(row=6, column=0, columnspan=3, sticky="we", padx=8, pady=4)
+            meter.grid(row=7, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             meter.columnconfigure(0, weight=1)
             self.meter_bar = ttk.Progressbar(meter, maximum=60,
                                              variable=self.meter_var)
             self.meter_bar.pack(fill="x", padx=8, pady=8)
 
             live = ttk.LabelFrame(frame, text="Live-Wellenform")
-            live.grid(row=7, column=0, columnspan=3, sticky="we", padx=8, pady=4)
+            live.grid(row=8, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             live.columnconfigure(0, weight=1)
             self.live_canvas = tk.Canvas(live, bg="#222831", height=200)
+            self._live_hint()
             self.live_canvas.grid(row=0, column=0, sticky="we", padx=8, pady=(4, 2))
             ttk.Label(live, text="Aufnahmezeit:").grid(
                 row=1, column=0, sticky="w", padx=8, pady=(0, 4))
@@ -199,7 +205,7 @@ def run():
                 row=2, column=0, sticky="e", padx=8, pady=(0, 4))
 
             listbtns = ttk.Frame(frame)
-            listbtns.grid(row=8, column=0, columnspan=3, sticky="we", padx=8, pady=(8, 2))
+            listbtns.grid(row=9, column=0, columnspan=3, sticky="we", padx=8, pady=(8, 2))
             ttk.Label(listbtns, text="Aufnahmen:").pack(side="left")
             ttk.Button(listbtns, text="Auswahl im Editor öffnen",
                        command=self._open_selected).pack(side="left", padx=6)
@@ -209,9 +215,9 @@ def run():
                        command=self.clear_list).pack(side="left")
 
             self.file_list = tk.Listbox(frame, height=5)
-            self.file_list.grid(row=9, column=0, columnspan=3, sticky="wes",
+            self.file_list.grid(row=10, column=0, columnspan=3, sticky="wes",
                                 padx=8, pady=(2, 4))
-            frame.rowconfigure(9, weight=1)
+            frame.rowconfigure(10, weight=1)
             self.file_list.bind("<Double-1>", self._open_selected)
 
             self.refresh_devices()
@@ -253,6 +259,16 @@ def run():
             if hasattr(self, "gain_label"):
                 self.gain_label.config(text=f"{self.gain.get():+.0f} dB")
 
+        def _live_hint(self):
+            self.live_canvas.delete("all")
+            self.live_canvas.update_idletasks()
+            w = max(self.live_canvas.winfo_width(), 400)
+            h = max(self.live_canvas.winfo_height(), 180)
+            self.live_canvas.create_text(
+                w // 2, h // 2, fill="#8a93a5",
+                text="Während der Aufnahme erscheint hier die Wellenform",
+                font=("TkDefaultFont", 11))
+
         def refresh_devices(self, keep_selection=False):
             previous = self.device_box.get() if keep_selection else None
             devices = capture.list_output_devices()
@@ -261,10 +277,18 @@ def run():
                     ["(keine Loopback-Geräte gefunden)"]
             self.device_box["values"] = names
             if devices:
-                if previous and previous in names:
-                    self.device_box.set(previous)
-                else:
-                    self.device_box.current(0)
+                target = None
+                def_id = capture.default_output_id()
+                if def_id is not None:
+                    for i, (d_id, _n, _c) in enumerate(devices):
+                        if d_id == def_id:
+                            target = i
+                            break
+                if target is None and keep_selection and previous in names:
+                    target = names.index(previous)
+                if target is None:
+                    target = 0
+                self.device_box.current(target)
 
         def choose_dir(self):
             d = filedialog.askdirectory(initialdir=self.dir_var.get())
@@ -503,6 +527,10 @@ def run():
                 self.level_var.set(value)
                 self.meter_var.set(min(60.0, max(0.0, value + 60.0)))
             elif kind == "wave":
+                if not self._got_wave:
+                    self._got_wave = True
+                    logging.getLogger(__name__).info(
+                        "Erste Wellenform-Daten empfangen")
                 self._draw_live_wave(value)
                 self.time_var.set(self._format_time(elapsed))
                 remaining = event[3] if len(event) > 3 else None
@@ -524,6 +552,7 @@ def run():
                     self.rec_btn.config(state="normal")
                     self.stop_btn.config(state="disabled")
                     self.live_canvas.delete("all")
+                    self._got_wave = False
                     self.time_var.set("00:00")
             elif kind == "saved":
                 self.status.set(f"Gespeichert: {value}")
@@ -873,6 +902,7 @@ def run():
                 return
             p = filedialog.asksaveasfilename(
                 defaultextension=".wav", initialfile=self._suggest_name("wav"),
+                initialdir=self.dir_var.get(),
                 filetypes=[("WAV", "*.wav")])
             if not p:
                 return
@@ -889,6 +919,7 @@ def run():
                 return
             p = filedialog.asksaveasfilename(
                 defaultextension=".mp3", initialfile=self._suggest_name("mp3"),
+                initialdir=self.dir_var.get(),
                 filetypes=[("MP3", "*.mp3")])
             if not p:
                 return
