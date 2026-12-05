@@ -549,8 +549,10 @@ def run():
             elif kind == "wave":
                 if not self._got_wave:
                     self._got_wave = True
+                    peak = max((abs(v) for pair in value for v in pair),
+                               default=0.0)
                     logging.getLogger(__name__).info(
-                        "Erste Wellenform-Daten empfangen")
+                        "Erste Wellenform-Daten empfangen (peak=%.4f)", peak)
                 self._draw_live_wave(value)
                 self.time_var.set(self._format_time(elapsed))
             elif kind == "state":
@@ -638,6 +640,14 @@ def run():
             w = max(c.winfo_width(), 100)
             h = c.winfo_height() or 110
             mid = h / 2
+            env_peak = max((abs(v) for pair in env for v in pair), default=0.0)
+            if env_peak < 0.003:
+                c.create_text(
+                    w // 2, mid, fill="#e05555",
+                    text="Kein Signal am gewählten Gerät – "
+                         "bitte anderes Gerät wählen (Gerät prüfen)",
+                    font=("TkDefaultFont", 11))
+                return
             n = len(env)
             for i, (lo, hi) in enumerate(env):
                 x0 = int(i * w / n)
