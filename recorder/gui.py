@@ -2,6 +2,7 @@
 
 
 def run():
+    import logging
     import queue
     import subprocess
     import threading
@@ -60,8 +61,29 @@ def run():
 
         # ---------- Aufnahme-Tab ----------
 
+        def _make_scrollable(self, parent):
+            """Legt einen scrollbaren Innenrahmen an (gegen Abschneiden)."""
+            canvas = tk.Canvas(parent, highlightthickness=0)
+            vsb = ttk.Scrollbar(parent, orient="vertical", command=canvas.yview)
+            canvas.configure(yscrollcommand=vsb.set)
+            canvas.pack(side="left", fill="both", expand=True)
+            vsb.pack(side="right", fill="y")
+            inner = ttk.Frame(canvas)
+            inner_id = canvas.create_window((0, 0), window=inner, anchor="nw")
+            inner.bind("<Configure>",
+                       lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+            canvas.bind("<Configure>",
+                        lambda e: canvas.itemconfigure(inner_id, width=e.width))
+            def wheel(event):
+                delta = -1 if getattr(event, "delta", 0) > 0 or event.num == 4 else 1
+                canvas.yview_scroll(delta, "units")
+            canvas.bind_all("<Button-4>", wheel)
+            canvas.bind_all("<Button-5>", wheel)
+            canvas.bind_all("<MouseWheel>", wheel)
+            return inner
+
         def _build_rec_tab(self):
-            frame = self.tab_rec
+            frame = self._make_scrollable(self.tab_rec)
             frame.columnconfigure(1, weight=1)
 
             ttk.Label(frame, text="Ausgabegerät (Loopback):").grid(
@@ -176,6 +198,34 @@ def run():
 
             self.refresh_devices()
             self._update_threshold_label()
+            self.after(1500, self._log_ui_state)
+
+        def _log_ui_state(self):
+            log = logging.getLogger(__name__)
+            self.update_idletasks()
+            log.info("UI-Diagnose: Bildschirm %dx%d, Fenster %dx%d (gemappt=%s)",
+                     self.winfo_screenwidth(), self.winfo_screenheight(),
+                     self.winfo_width(), self.winfo_height(), self.winfo_ismapped())
+            widgets = [
+                ("pegel", getattr(self, "meter_bar", None)),
+                ("live-wellenform", getattr(self, "live_canvas", None)),
+                ("aufnahmezeit", getattr(self, "time_var", None)),
+                ("restzeit", getattr(self, "remaining_var", None)),
+                ("dateiliste", getattr(self, "file_list", None)),
+                ("update-button", getattr(self, "update_btn", None)),
+                ("qualitaet", getattr(self, "quality_box", None)),
+            ]
+            for name, widget in widgets:
+                if widget is None:
+                    log.info("UI-Diagnose: %s FEHLT (nicht erstellt)", name)
+                    continue
+                if hasattr(widget, "winfo_ismapped"):
+                    log.info("UI-Diagnose: %s sichtbar=%s groesse=%dx%d y=%d",
+                             name, widget.winfo_ismapped(), widget.winfo_width(),
+                             widget.winfo_height(), widget.winfo_rooty())
+                else:
+                    log.info("UI-Diagnose: %s vorhanden (Wert=%r)",
+                             name, widget.get())
 
         def _update_threshold_label(self):
             if hasattr(self, "threshold_label"):
