@@ -178,7 +178,7 @@ def run():
             live = ttk.LabelFrame(frame, text="Live-Wellenform")
             live.grid(row=7, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             live.columnconfigure(0, weight=1)
-            self.live_canvas = tk.Canvas(live, bg="#222831", height=150)
+            self.live_canvas = tk.Canvas(live, bg="#222831", height=130)
             self.live_canvas.grid(row=0, column=0, sticky="we", padx=8, pady=(4, 2))
             ttk.Label(live, text="Aufnahmezeit:").grid(
                 row=1, column=0, sticky="w", padx=8, pady=(0, 4))
@@ -190,22 +190,20 @@ def run():
                       font=("TkDefaultFont", 10, "bold"), foreground="#f6ad55").grid(
                 row=2, column=0, sticky="e", padx=8, pady=(0, 4))
 
-            self.file_list = tk.Listbox(frame, height=6)
-            self.file_list.grid(row=8, column=0, columnspan=3, sticky="wes",
-                                padx=8, pady=(8, 4))
-            frame.rowconfigure(8, weight=1)
-
             listbtns = ttk.Frame(frame)
-            listbtns.grid(row=9, column=0, columnspan=3, sticky="we", padx=8, pady=(0, 8))
+            listbtns.grid(row=8, column=0, columnspan=3, sticky="we", padx=8, pady=(8, 2))
+            ttk.Label(listbtns, text="Aufnahmen:").pack(side="left")
             ttk.Button(listbtns, text="Auswahl im Editor öffnen",
-                       command=self._open_selected).pack(side="left")
+                       command=self._open_selected).pack(side="left", padx=6)
             ttk.Button(listbtns, text="Auswahl löschen",
-                       command=self.delete_selected).pack(side="left", padx=6)
+                       command=self.delete_selected).pack(side="left", padx=(0, 6))
             ttk.Button(listbtns, text="Liste leeren (Dateien bleiben)",
                        command=self.clear_list).pack(side="left")
-            ttk.Label(listbtns,
-                      text="Aufnahmen liegen automatisch im Aufnahme-Ordner.",
-                      foreground="#666").pack(side="left", padx=8)
+
+            self.file_list = tk.Listbox(frame, height=5)
+            self.file_list.grid(row=9, column=0, columnspan=3, sticky="wes",
+                                padx=8, pady=(2, 4))
+            frame.rowconfigure(9, weight=1)
             self.file_list.bind("<Double-1>", self._open_selected)
 
             self.refresh_devices()
