@@ -33,6 +33,7 @@ def run():
             self.status = tk.StringVar(value="Bereit.")
             self.time_var = tk.StringVar(value="00:00")
             self.remaining_var = tk.StringVar(value="")
+            self._state = "idle"
             self.level_var = tk.DoubleVar(value=-60.0)
             self.meter_var = tk.DoubleVar(value=0.0)
             self.state_var = tk.StringVar(value="idle")
@@ -75,11 +76,18 @@ def run():
             canvas.bind("<Configure>",
                         lambda e: canvas.itemconfigure(inner_id, width=e.width))
             def wheel(event):
-                delta = -1 if getattr(event, "delta", 0) > 0 or event.num == 4 else 1
+                delta = -1 if getattr(event, "delta", 0) > 0 or getattr(event, "num", 0) == 4 else 1
                 canvas.yview_scroll(delta, "units")
-            canvas.bind_all("<Button-4>", wheel)
-            canvas.bind_all("<Button-5>", wheel)
-            canvas.bind_all("<MouseWheel>", wheel)
+            def bind_wheel(_event=None):
+                canvas.bind_all("<Button-4>", wheel)
+                canvas.bind_all("<Button-5>", wheel)
+                canvas.bind_all("<MouseWheel>", wheel)
+            def unbind_wheel(_event=None):
+                canvas.unbind_all("<Button-4>")
+                canvas.unbind_all("<Button-5>")
+                canvas.unbind_all("<MouseWheel>")
+            canvas.bind("<Enter>", bind_wheel)
+            canvas.bind("<Leave>", unbind_wheel)
             return inner
 
         def _build_rec_tab(self):
@@ -175,7 +183,7 @@ def run():
                 row=1, column=0, sticky="w", padx=8, pady=(0, 4))
             ttk.Label(live, textvariable=self.time_var, font=("TkDefaultFont", 12, "bold")).grid(
                 row=1, column=0, sticky="e", padx=8, pady=(0, 4))
-            ttk.Label(live, text="Stille-Stop in:").grid(
+            ttk.Label(live, text="Stop in (bei Stille):" ).grid(
                 row=2, column=0, sticky="w", padx=8, pady=(0, 4))
             ttk.Label(live, textvariable=self.remaining_var,
                       font=("TkDefaultFont", 10, "bold"), foreground="#f6ad55").grid(
@@ -450,45 +458,55 @@ def run():
         # ---------- Ereignisverarbeitung ----------
 
         def _poll_events(self):
-            state_names = {"idle": "Bereit", "waiting": "Wartet auf Musik…",
-                           "recording": "AUFNAHME"}
             try:
                 while True:
                     event = self.events.get_nowait()
-                    kind = event[0]
-                    value = event[1]
-                    elapsed = event[2] if len(event) > 2 else 0.0
-                    if kind == "level":
-                        self.level_var.set(value)
-                        self.meter_var.set(min(60.0, max(0.0, value + 60.0)))
-                    elif kind == "wave":
-                        self._draw_live_wave(value)
-                        self.time_var.set(self._format_time(elapsed))
-                        remaining = event[3] if len(event) > 3 else None
-                        self.remaining_var.set(
-                            "" if remaining is None else f"{remaining:.0f} s")
-                    elif kind == "state":
-                        self.state_var.set(state_names.get(value, value))
-                        if value in ("idle", "waiting"):
-                            self.remaining_var.set("")
-                        if value == "idle":
-                            self.start_btn.config(state="normal")
-                            self.rec_btn.config(state="normal")
-                            self.stop_btn.config(state="disabled")
-                            self.live_canvas.delete("all")
-                            self.time_var.set("00:00")
-                    elif kind == "saved":
-                        self.status.set(f"Gespeichert: {value}")
-                        self.file_list.insert("end", value)
-                        self.file_list.selection_clear(0, "end")
-                        self.file_list.selection_set("end")
-                        self.file_list.see("end")
-                    elif kind == "error":
-                        self.status.set("Fehler")
-                        messagebox.showerror("Fehler", value)
+                    try:
+                        self._handle_event(event)
+                    except Exception:
+                        logging.exception("Fehler beim Verarbeiten des UI-Events %r", event)
+                        self.status.set("Interner Anzeigefehler (siehe musik-recorder.log)")
             except queue.Empty:
                 pass
             self.after(80, self._poll_events)
+
+        def _handle_event(self, event):
+            state_names = {"idle": "Bereit", "waiting": "Wartet auf Musik…",
+                           "recording": "AUFNAHME"}
+            kind = event[0]
+            value = event[1]
+            elapsed = event[2] if len(event) > 2 else 0.0
+            if kind == "level":
+                self.level_var.set(value)
+                self.meter_var.set(min(60.0, max(0.0, value + 60.0)))
+            elif kind == "wave":
+                self._draw_live_wave(value)
+                self.time_var.set(self._format_time(elapsed))
+                remaining = event[3] if len(event) > 3 else None
+                if remaining is not None:
+                    self.remaining_var.set(f"{remaining:.0f} s")
+                else:
+                    self.remaining_var.set("–" if self._state == "recording" else "")
+            elif kind == "state":
+                self._state = value
+                self.state_var.set(state_names.get(value, value))
+                if value in ("idle", "waiting"):
+                    self.remaining_var.set("")
+                if value == "idle":
+                    self.start_btn.config(state="normal")
+                    self.rec_btn.config(state="normal")
+                    self.stop_btn.config(state="disabled")
+                    self.live_canvas.delete("all")
+                    self.time_var.set("00:00")
+            elif kind == "saved":
+                self.status.set(f"Gespeichert: {value}")
+                self.file_list.insert("end", value)
+                self.file_list.selection_clear(0, "end")
+                self.file_list.selection_set("end")
+                self.file_list.see("end")
+            elif kind == "error":
+                self.status.set(f"Fehler: {value}")
+                messagebox.showerror("Fehler", value)
 
         @staticmethod
         def _format_time(seconds):
