@@ -67,7 +67,8 @@ class LoopbackRecorder:
 
     def start(self, device_id, output_dir, samplerate=48000, channels=0,
               threshold_db=-40.0, silence_seconds=3.0, wait_mode=True,
-              bit_depth=24, stop_after_track=False, normalize=False):
+              bit_depth=24, stop_after_track=False, normalize=False,
+              gain_db=0.0):
         if self._thread and self._thread.is_alive():
             self.event_queue.put(("error", "Es laeuft bereits eine Aufnahme."))
             return
@@ -77,7 +78,8 @@ class LoopbackRecorder:
         self.current_file = None
         args = (device_id, output_dir, int(samplerate), int(channels),
                 float(threshold_db), float(silence_seconds), bool(wait_mode),
-                int(bit_depth), bool(stop_after_track), bool(normalize))
+                int(bit_depth), bool(stop_after_track), bool(normalize),
+                float(gain_db))
         self._thread = threading.Thread(target=self._run, args=args, daemon=True)
         self._thread.start()
 
@@ -109,7 +111,7 @@ class LoopbackRecorder:
 
     def _run(self, device_id, output_dir, samplerate, channels,
              threshold_db, silence_seconds, wait_mode, bit_depth,
-             stop_after_track, normalize):
+             stop_after_track, normalize, gain_db):
         try:
             mic = sc.get_microphone(device_id, include_loopback=True)
             if channels <= 0:
@@ -131,6 +133,7 @@ class LoopbackRecorder:
             read_count = 0
             last_raw = None
             dup_count = 0
+            recent_levels = deque(maxlen=5)
             max_live_frames = int(samplerate * 30)
 
             with mic.recorder(samplerate=samplerate, channels=channels,
@@ -147,10 +150,14 @@ class LoopbackRecorder:
                     else:
                         dup_count = 0
                         last_raw = raw
+                    if gain_db:
+                        data = data * (10.0 ** (gain_db / 20.0))
                     level = rms_to_db(float(np.sqrt(np.mean(data ** 2))))
                     stale = dup_count >= 20
                     if stale:
                         level = min(level, SILENCE_DB)
+                    recent_levels.append(level)
+                    smooth_level = max(recent_levels)
                     read_count += 1
                     if read_count % 120 == 0:
                         log.info("Diagnose: level=%.1f dB, peak=%.3f, "
@@ -159,7 +166,7 @@ class LoopbackRecorder:
                     self._emit("level", float(level))
 
                     if state == "waiting":
-                        if level > threshold_db:
+                        if smooth_level > threshold_db:
                             state = "recording"
                             self._emit("state", "recording")
                             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -181,12 +188,12 @@ class LoopbackRecorder:
                     read_count += 1
                     if read_count % 6 == 0:
                         remaining = None
-                        if last_sound is not None and level <= threshold_db:
+                        if last_sound is not None and smooth_level <= threshold_db:
                             remaining = max(0.0, silence_seconds -
                                             (time.monotonic() - last_sound))
                         self._emit("wave", self._envelope(np.concatenate(live_window)),
                                    total_frames / samplerate, remaining)
-                    if level > threshold_db:
+                    if smooth_level > threshold_db:
                         last_sound = time.monotonic()
                     elif last_sound is not None and \
                             time.monotonic() - last_sound >= silence_seconds:

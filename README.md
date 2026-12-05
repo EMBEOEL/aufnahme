@@ -19,6 +19,10 @@ Dienstes beachten.
   eigene Datei.
 - **Hohe Aufnahmequalität:** Standard „Sehr gut“ = 24 bit / 48 kHz (umschaltbar
   auf 16 bit, Abtastraten bis 96 kHz).
+- **Aufnahme-Pegel-Regler:** −20 bis +20 dB, wirkt live auf Pegelanzeige,
+  Wellenform und die gespeicherte Datei.
+- **Geglättete Stille-Erkennung:** kurze leise Passagen im Song lösen keinen
+  Stop-Countdown aus.
 - **Nach Liedende stoppen:** optional endet die Aufnahme nach jedem Song
   automatisch (eine Datei pro Titel). Ohne diese Option läuft die Überwachung
   weiter und legt pro Titel eine eigene Datei an.
@@ -108,6 +112,17 @@ Die App erkennt jetzt wiederholte („eingefrorene“) Puffer und wertet sie als
 Stille; Kanäle auf „Auto“ lassen. Bleibt das Problem, in `musik-recorder.log`
 nachsehen – dort loggt die App alle 5 s Pegel, Peak und Pufferstatus
 („Diagnose“).
+
+**Kann die App mit voller Lautstärke aufnehmen, obwohl System-/Player-Lautstärke auf 0 steht?**
+Nein – Loopback nimmt das Signal **nach** der Lautstärkeregelung ab (genau das,
+was zu hören ist). Das ist eine Systemeigenschaft. Tipps:
+- Player- (z. B. Spotify) und Systemlautstärke auf 100 % lassen, die
+  Hör-Lautstärke stattdessen am Kopfhörer/ Verstärker regeln oder in der App
+  den Aufnahme-Pegel-Regler nutzen.
+- Linux-Fortgeschritten: virtuelles Gerät anlegen
+  (`pactl load-module module-null-sink sink_name=aufnahme`), den Player
+  dorthin routen (pavucontrol) und in der App den Monitor von „aufnahme“
+  wählen – dessen Pegel ist unabhängig von der Hardware-Lautstärke.
 
 **Wo stehen die Diagnose-Zeilen?**
 Alle Logs liegen in `~/aufnahme/musik-recorder.log`:

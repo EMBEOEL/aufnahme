@@ -20,8 +20,8 @@ def run():
         def __init__(self):
             super().__init__()
             self.title(f"Musik-Recorder {app_version}")
-            self.geometry("900x830")
-            self.minsize(800, 700)
+            self.geometry("900x880")
+            self.minsize(800, 720)
             self._set_icon()
 
             self.events = queue.Queue()
@@ -145,7 +145,15 @@ def run():
             self.quality_box = ttk.Combobox(settings, state="readonly", width=16,
                                             values=["Gut (16 bit)", "Sehr gut (24 bit)"])
             self.quality_box.current(1)
-            self.quality_box.pack(side="left", padx=2)
+            self.quality_box.pack(side="left", padx=(2, 12))
+            ttk.Label(settings, text="Aufnahme-Pegel (dB):").pack(side="left")
+            self.gain = tk.DoubleVar(value=0.0)
+            self.gain_scale = ttk.Scale(settings, from_=-20, to=20,
+                                        variable=self.gain,
+                                        command=lambda _e: self._update_gain_label())
+            self.gain_scale.pack(side="left", padx=(2, 4))
+            self.gain_label = ttk.Label(settings, text="0 dB", width=6)
+            self.gain_label.pack(side="left")
 
             checks = ttk.Frame(frame)
             checks.grid(row=4, column=0, columnspan=3, sticky="we", padx=8, pady=2)
@@ -178,7 +186,7 @@ def run():
             live = ttk.LabelFrame(frame, text="Live-Wellenform")
             live.grid(row=7, column=0, columnspan=3, sticky="we", padx=8, pady=4)
             live.columnconfigure(0, weight=1)
-            self.live_canvas = tk.Canvas(live, bg="#222831", height=130)
+            self.live_canvas = tk.Canvas(live, bg="#222831", height=200)
             self.live_canvas.grid(row=0, column=0, sticky="we", padx=8, pady=(4, 2))
             ttk.Label(live, text="Aufnahmezeit:").grid(
                 row=1, column=0, sticky="w", padx=8, pady=(0, 4))
@@ -241,6 +249,10 @@ def run():
             if hasattr(self, "threshold_label"):
                 self.threshold_label.config(text=f"{self.threshold.get():.0f} dB")
 
+        def _update_gain_label(self):
+            if hasattr(self, "gain_label"):
+                self.gain_label.config(text=f"{self.gain.get():+.0f} dB")
+
         def refresh_devices(self, keep_selection=False):
             previous = self.device_box.get() if keep_selection else None
             devices = capture.list_output_devices()
@@ -293,6 +305,7 @@ def run():
                 bit_depth=bit_depth,
                 stop_after_track=self.stop_after_track.get(),
                 normalize=self.normalize_rec.get(),
+                gain_db=self.gain.get(),
             )
             self.start_btn.config(state="disabled")
             self.rec_btn.config(state="disabled")
@@ -649,37 +662,47 @@ def run():
             dlg.title("Tags")
             dlg.transient(self)
             dlg.grab_set()
-            dlg.geometry("520x520")
+            dlg.geometry("560x460")
             frame = ttk.Frame(dlg)
             frame.pack(fill="both", expand=True, padx=10, pady=8)
-            frame.columnconfigure(1, weight=1)
+            frame.columnconfigure(0, weight=1)
 
-            entries = {}
-            for i, (label, key) in enumerate(
-                    [("Titel", "title"), ("Interpret", "artist"),
-                     ("Album", "album"), ("Jahr", "year"),
-                     ("Genre", "genre"), ("Kommentar", "comment")]):
-                ttk.Label(frame, text=f"{label}:").grid(
-                    row=i, column=0, sticky="e", padx=(0, 4), pady=3)
-                var = tk.StringVar(value=initial.get(key, ""))
-                ttk.Entry(frame, textvariable=var, width=38).grid(
-                    row=i, column=1, sticky="we", pady=3)
-                entries[key] = var
-
-            search = ttk.LabelFrame(frame, text="Tags aus dem Internet suchen (MusicBrainz)")
-            search.grid(row=6, column=0, columnspan=2, sticky="we", pady=(10, 4))
+            search = ttk.LabelFrame(frame,
+                                    text="1. Tags aus dem Internet suchen (MusicBrainz)")
+            search.grid(row=0, column=0, sticky="we")
             search.columnconfigure(0, weight=1)
             search_var = tk.StringVar(value=initial.get("title", ""))
             ttk.Entry(search, textvariable=search_var).grid(
                 row=0, column=0, sticky="we", padx=8, pady=(6, 2))
             search_status = tk.StringVar(
-                value="Suchbegriff eingeben und suchen – kein Treffer: manuell eingeben.")
+                value="Suchbegriff eingeben und suchen. Schlägt die Suche fehl, "
+                      "erscheint die manuelle Eingabe.")
             ttk.Label(search, textvariable=search_status, foreground="#666",
-                      wraplength=460, justify="left").grid(
+                      wraplength=480, justify="left").grid(
                 row=1, column=0, sticky="w", padx=8)
             hits = tk.Listbox(search, height=5)
             hits.grid(row=2, column=0, sticky="we", padx=8, pady=6)
 
+            entries = {}
+            manual = ttk.LabelFrame(frame, text="2. Tags prüfen/anpassen")
+            for i, (label, key) in enumerate(
+                    [("Titel", "title"), ("Interpret", "artist"),
+                     ("Album", "album"), ("Jahr", "year"),
+                     ("Genre", "genre"), ("Kommentar", "comment")]):
+                ttk.Label(manual, text=f"{label}:").grid(
+                    row=i, column=0, sticky="e", padx=(0, 4), pady=3)
+                var = tk.StringVar(value=initial.get(key, ""))
+                ttk.Entry(manual, textvariable=var, width=38).grid(
+                    row=i, column=1, sticky="we", pady=3)
+                entries[key] = var
+
+            def reveal_manual(note=None):
+                if not manual.winfo_manager():
+                    manual.grid(row=1, column=0, sticky="we", pady=(8, 0))
+                if note:
+                    search_status.set(note)
+
+            hits_data = []
             def apply_hit(_event=None):
                 sel = hits.curselection()
                 if not sel:
@@ -688,13 +711,10 @@ def run():
                 for key in ("title", "artist", "album", "year", "genre", "comment"):
                     if hit.get(key):
                         entries[key].set(hit[key])
-                search_status.set("Übernommen – bei Bedarf anpassen.")
+                reveal_manual("Übernommen – Felder bei Bedarf anpassen, dann Speichern.")
 
             hits.bind("<Double-1>", apply_hit)
-            ttk.Button(search, text="Auswahl übernehmen",
-                       command=apply_hit).grid(row=3, column=0, sticky="w", padx=8, pady=(0, 8))
 
-            hits_data = []
             def show_results(results):
                 hits_data.clear()
                 hits.delete(0, "end")
@@ -705,18 +725,18 @@ def run():
                     hits.insert("end", label)
                     hits_data.append(hit)
                 if results:
-                    search_status.set("Treffer: doppelklicken zum Übernehmen "
-                                      "oder manuell weiterbearbeiten.")
+                    search_status.set("Treffer: Doppelklick übernimmt die Tags.")
                     hits.selection_set(0)
+                    reveal_manual()
                 else:
-                    search_status.set("Keine Treffer gefunden – bitte manuell eingeben.")
+                    reveal_manual("Keine Treffer – bitte manuell eingeben.")
 
             def search_worker(query):
                 try:
                     results = tags_lookup.search_recordings(query)
                     dlg.after(0, lambda: show_results(results))
                 except Exception as exc:
-                    dlg.after(0, lambda: search_status.set(
+                    dlg.after(0, lambda: reveal_manual(
                         f"Online-Suche fehlgeschlagen ({exc}) – bitte manuell eingeben."))
 
             def do_search():
@@ -730,14 +750,20 @@ def run():
 
             ttk.Button(search, text="Suchen",
                        command=do_search).grid(row=0, column=1, padx=(0, 8), pady=(6, 2))
+            ttk.Button(search, text="Manuell eingeben",
+                       command=lambda: reveal_manual()).grid(
+                row=3, column=0, sticky="w", padx=8, pady=(0, 8))
 
             result = {}
             def ok():
                 for k, v in entries.items():
                     result[k] = v.get().strip()
                 dlg.destroy()
-            ttk.Button(frame, text="Speichern", command=ok).grid(
-                row=7, column=0, columnspan=2, pady=(10, 4))
+            btns = ttk.Frame(frame)
+            btns.grid(row=2, column=0, sticky="we", pady=(10, 0))
+            ttk.Button(btns, text="Speichern", command=ok).pack(side="right")
+            ttk.Button(btns, text="Abbrechen",
+                       command=dlg.destroy).pack(side="right", padx=(0, 8))
             dlg.bind("<Return>", lambda _e: ok())
             if initial.get("title", "").strip():
                 dlg.after(200, do_search)
