@@ -715,7 +715,11 @@ def run():
             dlg = tk.Toplevel(self)
             dlg.title("Tags")
             dlg.transient(self)
-            dlg.grab_set()
+            dlg.wait_visibility()
+            try:
+                dlg.grab_set()
+            except tk.TclError:
+                pass
             dlg.geometry("560x440")
             dlg.minsize(520, 400)
             btns = ttk.Frame(dlg)
@@ -774,6 +778,8 @@ def run():
             hits.bind("<Double-1>", apply_hit)
 
             def show_results(results):
+                if not dlg.winfo_exists():
+                    return
                 hits_data.clear()
                 hits.delete(0, "end")
                 for hit in results:
@@ -789,13 +795,20 @@ def run():
                 else:
                     reveal_manual("Keine Treffer – bitte manuell eingeben.")
 
+            log = logging.getLogger(__name__)
+
             def search_worker(query):
                 try:
                     results = tags_lookup.search_recordings(query)
+                    log.info("Tag-Suche '%s': %d Treffer", query, len(results))
                     dlg.after(0, lambda: show_results(results))
                 except Exception as exc:
-                    dlg.after(0, lambda: reveal_manual(
-                        f"Online-Suche fehlgeschlagen ({exc}) – bitte manuell eingeben."))
+                    log.warning("Tag-Suche '%s' fehlgeschlagen: %s", query, exc)
+                    try:
+                        dlg.after(0, lambda: reveal_manual(
+                            f"Online-Suche fehlgeschlagen ({exc}) – bitte manuell eingeben."))
+                    except tk.TclError:
+                        pass
 
             def do_search():
                 query = search_var.get().strip()
