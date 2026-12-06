@@ -375,6 +375,7 @@ def run():
             self.canvas.grid(row=0, column=0, columnspan=3, sticky="wes",
                              padx=8, pady=(12, 4))
             self.canvas.bind("<Button-1>", self._click_start)
+            self.canvas.bind("<B1-Motion>", self._drag_end)
             self.canvas.bind("<Button-3>", self._click_end)
             self.canvas.bind("<Button-2>", self._click_end)
 
@@ -383,7 +384,8 @@ def run():
             for col in (1, 3, 5):
                 ops.columnconfigure(col, weight=1)
 
-            ttk.Label(ops, text="Markierung: Links = Anfang, Rechts = Ende").grid(
+            ttk.Label(ops, text="Markierung: Mit der LINKEN Maustaste ziehen = Bereich w\u00e4hlen "
+                               "(Rechtsklick = Ende)").grid(
                 row=0, column=0, columnspan=6, sticky="w", padx=8, pady=2)
 
             ttk.Label(ops, text="Anfang (s):").grid(row=1, column=0, sticky="w", padx=8)
@@ -870,8 +872,19 @@ def run():
             if self.audio is None:
                 return
             w = max(self.canvas.winfo_width(), 1)
-            self.sel_start = event.x / w * self.audio.duration
+            pos = event.x / w * self.audio.duration
+            self.sel_start = pos
+            self.sel_end = pos
             self.start_var.set(round(self.sel_start, 3))
+            self.end_var.set(round(self.sel_end, 3))
+            self.draw_wave()
+
+        def _drag_end(self, event):
+            if self.audio is None or not hasattr(self, "sel_start"):
+                return
+            w = max(self.canvas.winfo_width(), 1)
+            self.sel_end = event.x / w * self.audio.duration
+            self.end_var.set(round(self.sel_end, 3))
             self.draw_wave()
 
         def _click_end(self, event):
@@ -885,7 +898,17 @@ def run():
         def do_trim(self):
             if self.audio is None:
                 return
-            self.audio.trim_to(self.start_var.get(), self.end_var.get())
+            start, end = self.start_var.get(), self.end_var.get()
+            if end < start:
+                start, end = end, start
+            if end - start < 0.1:
+                messagebox.showinfo(
+                    "Zuschneiden",
+                    "Bitte zuerst einen Bereich w\u00e4hlen: Mit der linken "
+                    "Maustaste \u00fcber die Wellenform ziehen "
+                    "(oder Anfang/Ende in Sekunden eingeben).")
+                return
+            self.audio.trim_to(start, end)
             self.sel_start, self.sel_end = 0.0, self.audio.duration
             self.start_var.set(0.0)
             self.end_var.set(self.audio.duration)
