@@ -517,9 +517,16 @@ def run():
             ttk.Label(bar, text=f"v{app_version}", foreground="#666").pack(side="left", padx=8)
             ttk.Label(bar, textvariable=self.state_var, width=14).pack(side="left", padx=8)
             ttk.Label(bar, textvariable=self.status).pack(side="left", padx=8)
+            ttk.Label(bar, foreground="#666", text=self._copyright_text()).pack(
+                side="left", padx=(8, 0))
             self.update_btn = ttk.Button(bar, text="Update prüfen",
                                          command=self.check_update)
             self.update_btn.pack(side="right", padx=8)
+
+        def _copyright_text(self):
+            year = time.strftime("%Y")
+            return (f"\u00a9 {year} by eMBeOeL, unterst\u00fctzt von Vibe. "
+                    "Alle Rechte vorbehalten.")
 
         # ---------- Update ----------
 
