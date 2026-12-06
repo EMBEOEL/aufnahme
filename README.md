@@ -181,3 +181,7 @@ recorder/tags_lookup.py Online-Tag-Suche (MusicBrainz)
 assets/icon.ico|.png    App-Icon
 install/                Installer für Start-/Anwendungsmenü
 ```
+
+## Copyright
+
+© 2026 by eMBeOeL, unterstützt von Vibe. Alle Rechte vorbehalten.
