@@ -147,6 +147,7 @@ class LoopbackRecorder:
             live_frames = 0
             total_frames = 0
             read_count = 0
+            wave_tick = 0
             last_raw = None
             dup_count = 0
             recent_levels = deque(maxlen=5)
@@ -201,8 +202,8 @@ class LoopbackRecorder:
                         live_frames -= len(live_window[0])
                         live_window.popleft()
                     total_frames += len(data)
-                    read_count += 1
-                    if read_count % 6 == 0:
+                    wave_tick += 1
+                    if wave_tick % 6 == 0:
                         remaining = None
                         if last_sound is not None and smooth_level <= threshold_db:
                             remaining = max(0.0, silence_seconds -
