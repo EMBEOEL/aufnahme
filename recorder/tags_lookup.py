@@ -1,9 +1,9 @@
-"""Online-Tag-Suche ueber die MusicBrainz-API (kostenlos, ohne Schluessel).
+"""Online-Tag-Suche ueber MusicBrainz und iTunes (kostenlos, ohne Schluessel).
 
-Gibt eine Liste von Tag-Vorschlaegen zurueck: Titel, Interpret, Album,
-Jahr. Genre liefert MusicBrainz fuer Aufnahmen nicht und bleibt leer.
-Fehler (kein Internet, Rate-Limit) werden bewusst durchgereicht, damit
-die GUI den manuellen Eingabeweg anbieten kann.
+Gibt Listen von Tag-Vorschlaegen zurueck: Titel, Interpret, Album, Jahr,
+Genre (nur iTunes), Kommentar (immer leer). Fehler (kein Internet,
+Rate-Limit) werden bewusst durchgereicht, damit die GUI den manuellen
+Eingabeweg anbieten kann.
 """
 
 import json
@@ -11,8 +11,38 @@ import urllib.parse
 import urllib.request
 
 API_URL = "https://musicbrainz.org/ws/2/recording"
+ITUNES_URL = "https://itunes.apple.com/search"
 HEADERS = {"User-Agent": "Musik-Recorder/1.0 ( https://github.com/EMBEOEL/aufnahme )"}
 TIMEOUT = 10
+
+PROVIDERS = ("iTunes", "MusicBrainz")
+
+
+def search(query, provider="iTunes", limit=10):
+    if provider == "MusicBrainz":
+        return search_recordings(query, limit)
+    return search_itunes(query, limit)
+
+
+def search_itunes(query, limit=10):
+    params = urllib.parse.urlencode({
+        "term": query, "media": "music", "entity": "song",
+        "limit": limit, "country": "DE"})
+    req = urllib.request.Request(f"{ITUNES_URL}?{params}", headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+
+    results = []
+    for track in data.get("results", []):
+        results.append({
+            "title": track.get("trackName", "") or "",
+            "artist": track.get("artistName", "") or "",
+            "album": track.get("collectionName", "") or "",
+            "year": str(track.get("releaseDate", ""))[:4],
+            "genre": track.get("primaryGenreName", "") or "",
+            "comment": "",
+        })
+    return results
 
 
 def search_recordings(query, limit=10):

@@ -41,6 +41,7 @@ def run():
             self.state_var = tk.StringVar(value="idle")
 
             notebook = ttk.Notebook(self)
+            self.notebook = notebook
             notebook.pack(fill="both", expand=True, padx=8, pady=8)
             self.tab_rec = ttk.Frame(notebook)
             self.tab_edit = ttk.Frame(notebook)
@@ -50,7 +51,55 @@ def run():
             self._build_rec_tab()
             self._build_edit_tab()
             self._build_statusbar()
+            self._tag_memory = self._load_tag_memory()
             self.after(80, self._poll_events)
+            self.after(1500, self._auto_start_monitor)
+
+        def _tag_memory_path(self):
+            return Path.home() / ".musik-recorder-tags.json"
+
+        def _load_tag_memory(self):
+            try:
+                import json
+                data = json.loads(self._tag_memory_path().read_text("utf-8"))
+                if isinstance(data, dict):
+                    data.setdefault("genres", [])
+                    return data
+            except Exception:
+                pass
+            return {"genres": []}
+
+        def _remember_tags(self, tags):
+            import json
+            memory = self._tag_memory
+            for key in ("artist", "album", "year", "comment"):
+                if tags.get(key):
+                    memory[key] = tags[key]
+            genre = (tags.get("genre") or "").strip()
+            if genre:
+                memory["genre"] = genre
+                genres = memory.setdefault("genres", [])
+                if genre not in genres:
+                    genres.append(genre)
+                    del genres[:-25]
+            try:
+                self._tag_memory_path().write_text(
+                    json.dumps(memory, ensure_ascii=False, indent=1), "utf-8")
+            except Exception:
+                pass
+
+        def _auto_start_monitor(self):
+            if not capture.HAS_SOUNDCARD:
+                self.status.set("Hinweis: 'soundcard' fehlt – Überwachung kann "
+                                "nicht automatisch starten.")
+                return
+            self.refresh_devices(keep_selection=True)
+            if not self._devices:
+                self.status.set("Hinweis: kein Aufnahmegerät gefunden – "
+                                "Überwachung bitte manuell starten.")
+                return
+            self.start_wait()
+            self.status.set("Überwachung läuft – Aufnahme beginnt, sobald Musik spielt.")
 
         def _set_icon(self):
             icon_path = Path(__file__).resolve().parent.parent / "assets" / "icon.png"
@@ -165,7 +214,7 @@ def run():
             self.continue_after_track = tk.BooleanVar(value=True)
             ttk.Checkbutton(checks, text="Nach Liedende: im Wartemodus weiter warten",
                             variable=self.continue_after_track).pack(side="left", padx=(0, 12))
-            self.normalize_rec = tk.BooleanVar(value=False)
+            self.normalize_rec = tk.BooleanVar(value=True)
             ttk.Checkbutton(checks, text="Lautstärke angleichen (−1 dB)",
                             variable=self.normalize_rec).pack(side="left")
 
@@ -361,8 +410,11 @@ def run():
 
         def _open_selected(self, _event=None):
             sel = self.file_list.curselection()
-            if sel:
-                self.load_audio(self.file_list.get(sel[0]))
+            if not sel:
+                self.status.set("Bitte zuerst eine Aufnahme in der Liste wählen.")
+                return
+            if self.load_audio(self.file_list.get(sel[0])) is not False:
+                self.notebook.select(self.tab_edit)
 
         # ---------- Bearbeitungs-Tab ----------
 
@@ -664,7 +716,8 @@ def run():
 
         def load_dialog(self):
             p = filedialog.askopenfilename(
-                filetypes=[("Audio", "*.wav"), ("Alle Dateien", "*.*")])
+                initialdir=self.dir_var.get(),
+                filetypes=[("Audio", "*.wav *.mp3"), ("Alle Dateien", "*.*")])
             if p:
                 self.load_audio(p)
 
@@ -702,6 +755,7 @@ def run():
         def _save_tags(self, path, tags):
             try:
                 editor.write_tags(path, tags)
+                self._remember_tags(tags)
                 self.status.set(f"Tags geschrieben: {path}")
             except Exception as exc:
                 messagebox.showerror("Fehler", f"Tags konnten nicht geschrieben werden:\n{exc}")
@@ -733,12 +787,17 @@ def run():
             frame.columnconfigure(0, weight=1)
 
             search = ttk.LabelFrame(frame,
-                                    text="1. Tags aus dem Internet suchen (MusicBrainz)")
+                                    text="1. Tags aus dem Internet suchen")
             search.grid(row=0, column=0, sticky="we")
             search.columnconfigure(0, weight=1)
             search_var = tk.StringVar(value=initial.get("title", ""))
             ttk.Entry(search, textvariable=search_var).grid(
                 row=0, column=0, sticky="we", padx=8, pady=(6, 2))
+            provider_var = tk.StringVar(value=tags_lookup.PROVIDERS[0])
+            provider_box = ttk.Combobox(search, textvariable=provider_var,
+                                        values=list(tags_lookup.PROVIDERS),
+                                        state="readonly", width=12)
+            provider_box.grid(row=0, column=1, padx=(4, 8), pady=(6, 2))
             search_status = tk.StringVar(
                 value="Suchbegriff eingeben und suchen. Schlägt die Suche fehl, "
                       "erscheint die manuelle Eingabe.")
@@ -749,6 +808,7 @@ def run():
             hits.grid(row=2, column=0, sticky="we", padx=8, pady=6)
 
             entries = {}
+            memory = self._tag_memory
             manual = ttk.LabelFrame(frame, text="2. Tags prüfen/anpassen")
             for i, (label, key) in enumerate(
                     [("Titel", "title"), ("Interpret", "artist"),
@@ -756,9 +816,17 @@ def run():
                      ("Genre", "genre"), ("Kommentar", "comment")]):
                 ttk.Label(manual, text=f"{label}:").grid(
                     row=i, column=0, sticky="e", padx=(0, 4), pady=3)
-                var = tk.StringVar(value=initial.get(key, ""))
-                ttk.Entry(manual, textvariable=var, width=38).grid(
-                    row=i, column=1, sticky="we", pady=3)
+                preset = initial.get(key, "")
+                if not preset and key != "title":
+                    preset = memory.get(key, "")
+                var = tk.StringVar(value=preset)
+                if key == "genre":
+                    genre_box = ttk.Combobox(manual, textvariable=var, width=35,
+                                             values=list(memory.get("genres", [])))
+                    genre_box.grid(row=i, column=1, sticky="we", pady=3)
+                else:
+                    ttk.Entry(manual, textvariable=var, width=38).grid(
+                        row=i, column=1, sticky="we", pady=3)
                 entries[key] = var
 
             def reveal_manual(note=None):
@@ -789,7 +857,8 @@ def run():
                 for hit in results:
                     label = " – ".join(
                         part for part in (hit.get("title"), hit.get("artist"),
-                                          hit.get("album"), hit.get("year")) if part)
+                                          hit.get("album"), hit.get("year"),
+                                          hit.get("genre")) if part)
                     hits.insert("end", label)
                     hits_data.append(hit)
                 if results:
@@ -800,31 +869,50 @@ def run():
                     reveal_manual("Keine Treffer – bitte manuell eingeben.")
 
             log = logging.getLogger(__name__)
+            search_queue = queue.Queue()
 
-            def search_worker(query):
+            def search_worker(query, provider):
                 try:
-                    results = tags_lookup.search_recordings(query)
-                    log.info("Tag-Suche '%s': %d Treffer", query, len(results))
-                    dlg.after(0, lambda: show_results(results))
+                    results = tags_lookup.search(query, provider)
+                    log.info("Tag-Suche (%s) '%s': %d Treffer",
+                             provider, query, len(results))
+                    search_queue.put(("ok", results))
                 except Exception as exc:
-                    log.warning("Tag-Suche '%s' fehlgeschlagen: %s", query, exc)
-                    try:
-                        dlg.after(0, lambda: reveal_manual(
-                            f"Online-Suche fehlgeschlagen ({exc}) – bitte manuell eingeben."))
-                    except tk.TclError:
-                        pass
+                    log.warning("Tag-Suche (%s) '%s' fehlgeschlagen: %s",
+                                provider, query, exc)
+                    search_queue.put(("err", str(exc)))
+
+            def poll_results():
+                if not dlg.winfo_exists():
+                    return
+                try:
+                    while True:
+                        kind, payload = search_queue.get_nowait()
+                        if kind == "ok":
+                            show_results(payload)
+                        else:
+                            reveal_manual(
+                                f"Online-Suche fehlgeschlagen ({payload}) – "
+                                "bitte manuell eingeben.")
+                except queue.Empty:
+                    pass
+                dlg.after(120, poll_results)
 
             def do_search():
                 query = search_var.get().strip()
                 if not query:
                     search_status.set("Bitte zuerst einen Suchbegriff eingeben.")
                     return
-                search_status.set("Suche im Internet …")
+                search_status.set(
+                    f"Suche im Internet ({provider_var.get()}) …")
                 threading.Thread(target=search_worker,
-                                 args=(query,), daemon=True).start()
+                                 args=(query, provider_var.get()),
+                                 daemon=True).start()
+
+            poll_results()
 
             ttk.Button(search, text="Suchen",
-                       command=do_search).grid(row=0, column=1, padx=(0, 8), pady=(6, 2))
+                       command=do_search).grid(row=0, column=2, padx=(0, 8), pady=(6, 2))
             ttk.Button(search, text="Manuell eingeben",
                        command=lambda: reveal_manual()).grid(
                 row=3, column=0, sticky="w", padx=8, pady=(0, 8))
