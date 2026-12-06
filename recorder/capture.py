@@ -214,8 +214,6 @@ class LoopbackRecorder:
                         last_sound = time.monotonic()
                     elif last_sound is not None and \
                             time.monotonic() - last_sound >= silence_seconds:
-                        state = "waiting" if wait_mode else "idle"
-                        self._emit("state", state)
                         self._save(chunks, samplerate, file_path, bit_depth,
                                    normalize)
                         chunks = []
@@ -223,8 +221,20 @@ class LoopbackRecorder:
                         self.current_file = None
                         live_window.clear()
                         live_frames = 0
-                        if stop_after_track:
-                            break
+                        if wait_mode:
+                            if stop_after_track:
+                                state = "idle"
+                                self._emit("state", state)
+                                break
+                            state = "waiting"
+                            self._emit("state", state)
+                            recent_levels.clear()
+                        else:
+                            if stop_after_track:
+                                state = "idle"
+                                self._emit("state", state)
+                                break
+                            last_sound = None
 
             if chunks and file_path is not None:
                 self._save(chunks, samplerate, file_path, bit_depth, normalize)

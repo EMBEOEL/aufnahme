@@ -162,9 +162,9 @@ def run():
             checks = ttk.Frame(frame)
 
             checks.grid(row=5, column=0, columnspan=3, sticky="we", padx=8, pady=2)
-            self.stop_after_track = tk.BooleanVar(value=True)
-            ttk.Checkbutton(checks, text="Nach Liedende stoppen",
-                            variable=self.stop_after_track).pack(side="left", padx=(0, 12))
+            self.continue_after_track = tk.BooleanVar(value=True)
+            ttk.Checkbutton(checks, text="Nach Liedende: im Wartemodus weiter warten",
+                            variable=self.continue_after_track).pack(side="left", padx=(0, 12))
             self.normalize_rec = tk.BooleanVar(value=False)
             ttk.Checkbutton(checks, text="Lautstärke angleichen (−1 dB)",
                             variable=self.normalize_rec).pack(side="left")
@@ -270,14 +270,14 @@ def run():
             except Exception:
                 return ""
 
-        def _live_hint(self):
+        def _live_hint(self, text=None):
             self.live_canvas.delete("all")
             self.live_canvas.update_idletasks()
             w = max(self.live_canvas.winfo_width(), 400)
             h = max(self.live_canvas.winfo_height(), 180)
             self.live_canvas.create_text(
                 w // 2, h // 2, fill="#8a93a5",
-                text="Während der Aufnahme erscheint hier die Wellenform",
+                text=text or "Während der Aufnahme erscheint hier die Wellenform",
                 font=("TkDefaultFont", 11))
 
         def refresh_devices(self, keep_selection=False):
@@ -347,7 +347,7 @@ def run():
                 silence_seconds=self.silence.get(),
                 wait_mode=wait_mode,
                 bit_depth=bit_depth,
-                stop_after_track=self.stop_after_track.get(),
+                stop_after_track=not self.continue_after_track.get(),
                 normalize=self.normalize_rec.get(),
                 gain_db=self.gain.get(),
             )
@@ -560,15 +560,17 @@ def run():
                 self.state_var.set(state_names.get(value, value))
                 if value == "recording":
                     self.duration_var.set("")
+                    self._got_wave = False
                     self._start_time_ticker()
+                if value == "waiting":
+                    self._live_hint("Wartet auf Musik …")
                 if value in ("idle", "waiting"):
                     self._stop_time_ticker(reset=(value == "idle"))
                 if value == "idle":
                     self.start_btn.config(state="normal")
                     self.rec_btn.config(state="normal")
                     self.stop_btn.config(state="disabled")
-                    self.live_canvas.delete("all")
-                    self._got_wave = False
+                    self._live_hint()
                     self.time_var.set("00:00")
             elif kind == "saved":
                 self.status.set(f"Gespeichert: {value}")
