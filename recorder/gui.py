@@ -798,8 +798,10 @@ def run():
             search.grid(row=0, column=0, sticky="we")
             search.columnconfigure(0, weight=1)
             search_var = tk.StringVar(value=initial.get("title", ""))
-            ttk.Entry(search, textvariable=search_var).grid(
+            search_entry = ttk.Entry(search, textvariable=search_var)
+            search_entry.grid(
                 row=0, column=0, sticky="we", padx=8, pady=(6, 2))
+            search_entry.bind("<Return>", lambda _e: do_search())
             provider_var = tk.StringVar(value=tags_lookup.PROVIDERS[0])
             provider_box = ttk.Combobox(search, textvariable=provider_var,
                                         values=list(tags_lookup.PROVIDERS),
@@ -932,7 +934,6 @@ def run():
             ttk.Button(btns, text="Speichern", command=ok).pack(side="right")
             ttk.Button(btns, text="Abbrechen",
                        command=dlg.destroy).pack(side="right", padx=(0, 8))
-            dlg.bind("<Return>", lambda _e: ok())
             dlg.bind("<Escape>", lambda _e: dlg.destroy())
             if initial.get("title", "").strip():
                 dlg.after(200, do_search)
