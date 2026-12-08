@@ -533,16 +533,49 @@ def run():
         def check_update(self):
             self.update_btn.config(state="disabled")
             self.status.set("Suche nach Updates …")
-            threading.Thread(target=self._update_check_worker, daemon=True).start()
+            self._update_q = queue.Queue()
+            logging.getLogger(__name__).info("Update-Prüfung gestartet")
+            threading.Thread(target=self._update_check_worker,
+                             daemon=True).start()
+            self.after(100, self._poll_update)
+
+        def _poll_update(self):
+            q = getattr(self, "_update_q", None)
+            if q is None:
+                return
+            try:
+                kind, payload = q.get_nowait()
+            except queue.Empty:
+                self.after(100, self._poll_update)
+                return
+            self._update_q = None
+            if kind == "check_ok":
+                remote, available, local_label = payload
+                self._update_check_done(remote, available, local_label)
+            elif kind == "check_err":
+                self._update_error(payload)
+            elif kind == "apply_ok":
+                self._update_apply_done()
+            else:
+                self._update_error(payload)
 
         def _update_check_worker(self):
             try:
                 remote, available = updater.update_available()
                 local = updater.local_sha()
-                self.after(0, self._update_check_done, remote, available,
-                           (local or "unbekannt")[:7])
+                logging.getLogger(__name__).info(
+                    "Update-Prüfung: lokal=%s, remote=%s, update=%s",
+                    (local or "unbekannt")[:7], remote["short"], available)
+                self._update_q.put(
+                    ("check_ok", (remote, available, (local or "unbekannt")[:7])))
             except Exception as exc:
-                self.after(0, self._update_error, exc)
+                logging.getLogger(__name__).warning(
+                    "Update-Prüfung fehlgeschlagen: %s", exc)
+                msg = str(exc)
+                if "403" in msg or "rate limit" in msg.lower():
+                    msg = ("GitHub-API-Limit erreicht (zu viele Anfragen). "
+                           "Bitte später erneut versuchen.\n\n" + msg)
+                self._update_q.put(("check_err", msg))
 
         def _update_check_done(self, remote, available, local_label):
             self.update_btn.config(state="normal")
@@ -553,8 +586,11 @@ def run():
                 if messagebox.askyesno("Update verfügbar", text):
                     self.update_btn.config(state="disabled")
                     self.status.set("Update wird geladen …")
+                    logging.getLogger(__name__).info(
+                        "Update wird heruntergeladen (%s) …", remote["short"])
                     threading.Thread(target=self._update_apply_worker,
                                      args=(remote["sha"],), daemon=True).start()
+                    self.after(100, self._poll_update)
             else:
                 self.status.set(f"Auf dem neuesten Stand ({remote['short']}).")
                 messagebox.showinfo(
@@ -565,9 +601,12 @@ def run():
         def _update_apply_worker(self, sha):
             try:
                 updater.apply_update(sha)
-                self.after(0, self._update_apply_done)
+                logging.getLogger(__name__).info("Update installiert (%s)", sha[:7])
+                self._update_q.put(("apply_ok", None))
             except Exception as exc:
-                self.after(0, self._update_error, exc)
+                logging.getLogger(__name__).warning(
+                    "Update-Installation fehlgeschlagen: %s", exc)
+                self._update_q.put(("apply_err", str(exc)))
 
         def _update_apply_done(self):
             self.update_btn.config(state="normal")
