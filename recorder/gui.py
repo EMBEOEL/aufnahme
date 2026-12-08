@@ -1056,11 +1056,51 @@ def run():
             self.load_audio(p)
             return self.audio is not None
 
+        def _run_with_progress(self, title, work, on_done):
+            """Fuehrt work() in einem Thread aus, zeigt Fortschrittsfenster."""
+            dlg = tk.Toplevel(self)
+            dlg.title(title)
+            dlg.transient(self)
+            dlg.resizable(False, False)
+            ttk.Label(dlg, text=title).pack(pady=(12, 4), padx=16)
+            bar = ttk.Progressbar(dlg, mode="indeterminate", length=320)
+            bar.pack(padx=16, pady=6)
+            bar.start(12)
+            dlg.wait_visibility()
+            try:
+                dlg.grab_set()
+            except tk.TclError:
+                pass
+            result_q = queue.Queue()
+
+            def worker():
+                try:
+                    result_q.put(("ok", work()))
+                except Exception as exc:
+                    result_q.put(("err", str(exc)))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+            def poll():
+                if not dlg.winfo_exists():
+                    return
+                try:
+                    kind, payload = result_q.get_nowait()
+                except queue.Empty:
+                    dlg.after(100, poll)
+                    return
+                bar.stop()
+                try:
+                    dlg.grab_release()
+                except tk.TclError:
+                    pass
+                dlg.destroy()
+                on_done(kind, payload)
+
+            poll()
+
         def save_wav(self):
             if not self._ensure_audio_loaded():
-                return
-            tags = self._tag_dialog(self._collect_tags())
-            if tags is None:
                 return
             p = filedialog.asksaveasfilename(
                 defaultextension=".wav", initialfile=self._suggest_name("wav"),
@@ -1070,7 +1110,7 @@ def run():
                 return
             depth = 24 if self.depth_box.current() == 1 else 16
             self.audio.save_wav(p, bit_depth=depth)
-            self._save_tags(p, tags)
+            self._save_tags(p, self._collect_tags())
             self.status.set(f"Gespeichert: {p}")
 
         def save_mp3(self):
@@ -1084,21 +1124,39 @@ def run():
                     "Bitte installieren (sudo apt install ffmpeg) "
                     "oder als WAV speichern.")
                 return
-            tags = self._tag_dialog(self._collect_tags())
-            if tags is None:
-                return
             p = filedialog.asksaveasfilename(
                 defaultextension=".mp3", initialfile=self._suggest_name("mp3"),
                 initialdir=self.dir_var.get(),
                 filetypes=[("MP3", "*.mp3")])
             if not p:
                 return
-            try:
-                self.audio.save_mp3(p)
-                self._save_tags(p, tags)
-                self.status.set(f"Exportiert: {p}")
-            except Exception as exc:
-                messagebox.showerror("Fehler", str(exc))
+            source = self.audio_path
+
+            def on_done(kind, payload):
+                if kind == "err":
+                    messagebox.showerror("MP3-Export", payload)
+                    return
+                self._save_tags(p, self._collect_tags())
+                note = ""
+                log = logging.getLogger(__name__)
+                try:
+                    if (source and Path(source).resolve() != Path(p).resolve()
+                            and Path(source).exists()):
+                        Path(source).unlink()
+                        note = " – WAV-Original gelöscht"
+                        log.info("Quelldatei nach MP3-Export gelöscht: %s", source)
+                        for i in range(self.file_list.size()):
+                            if self.file_list.get(i) == source:
+                                self.file_list.delete(i)
+                                break
+                except Exception as exc:
+                    log.warning("WAV-Original konnte nicht gelöscht werden: %s", exc)
+                self.status.set(f"MP3 exportiert: {p}{note}")
+
+            self._run_with_progress(
+                "MP3-Export läuft …",
+                lambda: self.audio.save_mp3(p),
+                on_done)
 
     app = App()
     app.mainloop()
