@@ -1140,8 +1140,16 @@ def run():
                 note = ""
                 log = logging.getLogger(__name__)
                 try:
-                    if (source and Path(source).resolve() != Path(p).resolve()
-                            and Path(source).exists()):
+                    if not source:
+                        log.info("Kein WAV-Original gelöscht (Grund: keine "
+                                 "Quelldatei bekannt)")
+                    elif Path(source).resolve() == Path(p).resolve():
+                        log.info("Kein WAV-Original gelöscht (Grund: Quelle "
+                                 "ist die Zieldatei)")
+                    elif not Path(source).exists():
+                        log.info("Kein WAV-Original gelöscht (Grund: %s "
+                                 "existiert nicht mehr)", source)
+                    else:
                         Path(source).unlink()
                         note = " – WAV-Original gelöscht"
                         log.info("Quelldatei nach MP3-Export gelöscht: %s", source)
