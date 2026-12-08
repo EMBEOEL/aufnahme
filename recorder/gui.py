@@ -221,6 +221,10 @@ def run():
             self.normalize_rec = tk.BooleanVar(value=True)
             ttk.Checkbutton(checks, text="Lautstärke angleichen (−1 dB)",
                             variable=self.normalize_rec).pack(side="left")
+            update_btn2 = ttk.Button(checks, text="Update prüfen",
+                                     command=self.check_update)
+            update_btn2.pack(side="left", padx=(16, 0))
+            self._update_buttons.append(update_btn2)
 
             buttons = ttk.Frame(frame)
             buttons.grid(row=6, column=0, columnspan=3, pady=8)
@@ -520,14 +524,29 @@ def run():
         def _build_statusbar(self):
             bar = ttk.Frame(self)
             bar.pack(fill="x", side="bottom")
-            ttk.Label(bar, text=f"v{app_version}", foreground="#666").pack(side="left", padx=8)
-            ttk.Label(bar, textvariable=self.state_var, width=14).pack(side="left", padx=8)
-            ttk.Label(bar, textvariable=self.status).pack(side="left", padx=8)
-            ttk.Label(bar, foreground="#666", text=self._copyright_text()).pack(
-                side="left", padx=(8, 0))
+            # Reihenfolge entscheidend: Rechte Elemente zuerst reservieren,
+            # damit lange Status-/Copyright-Texte den Button nicht aus dem
+            # Fenster schieben. Der Status-Text wird bei Platzmangel
+            # abgeschnitten statt die anderen zu verdraengen.
             self.update_btn = ttk.Button(bar, text="Update prüfen",
                                          command=self.check_update)
-            self.update_btn.pack(side="right", padx=8)
+            self.update_btn.pack(side="right", padx=(0, 8))
+            ttk.Label(bar, foreground="#666",
+                      text=self._copyright_text()).pack(side="right", padx=(0, 8))
+            ttk.Label(bar, text=f"v{app_version}", foreground="#666").pack(
+                side="left", padx=8)
+            ttk.Label(bar, textvariable=self.state_var, width=14).pack(
+                side="left", padx=8)
+            status_label = ttk.Label(bar, textvariable=self.status)
+            status_label.pack(side="left", fill="x", expand=True, padx=8)
+            self._update_buttons = [self.update_btn]
+
+        def _set_update_buttons(self, state):
+            for btn in getattr(self, "_update_buttons", []):
+                try:
+                    btn.config(state=state)
+                except tk.TclError:
+                    pass
 
         def _copyright_text(self):
             year = time.strftime("%Y")
@@ -537,7 +556,7 @@ def run():
         # ---------- Update ----------
 
         def check_update(self):
-            self.update_btn.config(state="disabled")
+            self._set_update_buttons("disabled")
             self.status.set("Suche nach Updates …")
             self._update_q = queue.Queue()
             logging.getLogger(__name__).info("Update-Prüfung gestartet")
@@ -583,13 +602,13 @@ def run():
                 self._update_q.put(("check_err", msg))
 
         def _update_check_done(self, remote, available, local_label):
-            self.update_btn.config(state="normal")
+            self._set_update_buttons("normal")
             if available:
                 text = (f"Neue Version {remote['short']} ({remote['date']}) verfügbar.\n"
                         f"Installierte Version: {app_version} (Lokal: {local_label})\n\n"
                         f"Jetzt aktualisieren?")
                 if messagebox.askyesno("Update verfügbar", text):
-                    self.update_btn.config(state="disabled")
+                    self._set_update_buttons("disabled")
                     self.status.set("Update wird geladen …")
                     logging.getLogger(__name__).info(
                         "Update wird heruntergeladen (%s) …", remote["short"])
@@ -615,7 +634,7 @@ def run():
                 self._update_q.put(("apply_err", str(exc)))
 
         def _update_apply_done(self):
-            self.update_btn.config(state="normal")
+            self._set_update_buttons("normal")
             self.status.set("Update installiert.")
             if messagebox.askyesno(
                     "Update", "Update installiert. App neu starten?"):
@@ -624,7 +643,7 @@ def run():
                 self.destroy()
 
         def _update_error(self, exc):
-            self.update_btn.config(state="normal")
+            self._set_update_buttons("normal")
             self.status.set("Update fehlgeschlagen.")
             messagebox.showerror("Update fehlgeschlagen", str(exc))
 
