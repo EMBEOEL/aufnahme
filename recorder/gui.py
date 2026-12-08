@@ -13,7 +13,7 @@ def run():
 
     import numpy as np
 
-    from . import capture, editor, tags_lookup, updater
+    from . import capture, editor, lyricsync_launcher, tags_lookup, updater
     from . import __version__ as app_version
 
     class App(tk.Tk):
@@ -494,6 +494,8 @@ def run():
                        command=self.reset_audio).pack(side="left", padx=4)
             ttk.Button(save, text="Als WAV speichern …",
                        command=self.save_wav).pack(side="left", padx=4)
+            ttk.Button(save, text="Sync starten …",
+                       command=self.start_sync).pack(side="left", padx=4)
             ttk.Button(save, text="Als MP3 exportieren …",
                        command=self.save_mp3).pack(side="left", padx=4)
 
@@ -1234,11 +1236,42 @@ def run():
                     "MP3-Export abgeschlossen",
                     f"Der Export ist fertig:\n\n{p}\n\n"
                     f"WAV-Original: {'gelöscht' if deleted else 'behalten'}")
+                if messagebox.askyesno(
+                        "Sync starten",
+                        "Soll der Song jetzt in LyricSync synchronisiert "
+                        "werden?"):
+                    self._start_lyricsync(Path(p))
 
             self._run_with_progress(
                 "MP3-Export läuft …",
                 lambda: self.audio.save_mp3(p),
                 on_done)
+
+        def _start_lyricsync(self, path):
+            ok, err = lyricsync_launcher.start_sync(path)
+            log = logging.getLogger(__name__)
+            if ok:
+                log.info("LyricSync gestartet mit: %s", path)
+                self.status.set(f"LyricSync gestartet mit: {path}")
+            else:
+                log.warning("LyricSync-Start fehlgeschlagen: %s", err)
+                messagebox.showerror("Sync starten", err)
+
+        def start_sync(self):
+            """Oeffnet die geladene Aufnahme direkt in LyricSync."""
+            if self.audio is None:
+                messagebox.showinfo(
+                    "Sync starten",
+                    "Es ist keine Aufnahme geladen.\n"
+                    "Bitte zuerst eine Aufnahme öffnen oder exportieren.")
+                return
+            if not self.audio_path or not Path(self.audio_path).exists():
+                messagebox.showinfo(
+                    "Sync starten",
+                    "Die Aufnahme liegt noch nicht als Datei vor.\n"
+                    "Bitte zuerst als WAV speichern oder als MP3 exportieren.")
+                return
+            self._start_lyricsync(Path(self.audio_path))
 
     app = App()
     app.mainloop()
