@@ -29,7 +29,12 @@ def _log_crash(exc_type, exc_value, exc_tb):
 def main():
     _setup_logging()
     sys.excepthook = _log_crash
-    logging.info("Start: Python %s", sys.version.split()[0])
+    try:
+        from recorder import __version__ as _v
+    except Exception:
+        _v = "unbekannt"
+    logging.info("Start: Musik-Recorder v%s (Python %s)",
+                 _v, sys.version.split()[0])
     try:
         from recorder.gui import run
         run()
