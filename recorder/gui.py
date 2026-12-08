@@ -548,7 +548,6 @@ def run():
             except queue.Empty:
                 self.after(100, self._poll_update)
                 return
-            self._update_q = None
             if kind == "check_ok":
                 remote, available, local_label = payload
                 self._update_check_done(remote, available, local_label)
@@ -588,6 +587,7 @@ def run():
                     self.status.set("Update wird geladen …")
                     logging.getLogger(__name__).info(
                         "Update wird heruntergeladen (%s) …", remote["short"])
+                    self._update_q = queue.Queue()
                     threading.Thread(target=self._update_apply_worker,
                                      args=(remote["sha"],), daemon=True).start()
                     self.after(100, self._poll_update)
@@ -1177,6 +1177,7 @@ def run():
                     return
                 self._save_tags(p, self._collect_tags())
                 note = ""
+                deleted = False
                 log = logging.getLogger(__name__)
                 try:
                     if not source:
@@ -1191,6 +1192,7 @@ def run():
                     else:
                         Path(source).unlink()
                         note = " – WAV-Original gelöscht"
+                        deleted = True
                         log.info("Quelldatei nach MP3-Export gelöscht: %s", source)
                         for i in range(self.file_list.size()):
                             if self.file_list.get(i) == source:
@@ -1199,6 +1201,10 @@ def run():
                 except Exception as exc:
                     log.warning("WAV-Original konnte nicht gelöscht werden: %s", exc)
                 self.status.set(f"MP3 exportiert: {p}{note}")
+                messagebox.showinfo(
+                    "MP3-Export abgeschlossen",
+                    f"Der Export ist fertig:\n\n{p}\n\n"
+                    f"WAV-Original: {'gelöscht' if deleted else 'behalten'}")
 
             self._run_with_progress(
                 "MP3-Export läuft …",
