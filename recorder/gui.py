@@ -48,9 +48,13 @@ def run():
             notebook.add(self.tab_rec, text="Aufnahme")
             notebook.add(self.tab_edit, text="Bearbeitung")
 
+            # Wichtig: Statusleiste ZUERST packen, damit sie garantiert am
+            # unteren Fensterrand innerhalb des Fensters liegt (sonst
+            # verdraengt der hohe Notebook-Inhalt den Update-Button nach
+            # unter die Fensterkante und er ist unanklickbar).
+            self._build_statusbar()
             self._build_rec_tab()
             self._build_edit_tab()
-            self._build_statusbar()
             self._tag_memory = self._load_tag_memory()
             self.after(80, self._poll_events)
             self.after(1500, self._auto_start_monitor)
@@ -293,9 +297,11 @@ def run():
                     log.info("UI-Diagnose: %s FEHLT (nicht erstellt)", name)
                     continue
                 if hasattr(widget, "winfo_ismapped"):
-                    log.info("UI-Diagnose: %s sichtbar=%s groesse=%dx%d y=%d",
+                    rel_y = widget.winfo_rooty() - self.winfo_rooty()
+                    log.info("UI-Diagnose: %s sichtbar=%s groesse=%dx%d y=%d "
+                             "(fensterrelativ)",
                              name, widget.winfo_ismapped(), widget.winfo_width(),
-                             widget.winfo_height(), widget.winfo_rooty())
+                             widget.winfo_height(), rel_y)
                 else:
                     log.info("UI-Diagnose: %s vorhanden (Wert=%r)",
                              name, widget.get())
