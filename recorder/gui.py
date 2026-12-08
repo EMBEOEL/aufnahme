@@ -153,7 +153,8 @@ def run():
                 row=0, column=0, sticky="w", padx=8, pady=(12, 4))
             self.device_box = ttk.Combobox(frame, state="readonly", width=55)
             self.device_box.grid(row=0, column=1, sticky="we", padx=8, pady=(12, 4))
-            ttk.Button(frame, text="Aktualisieren", command=self.refresh_devices).grid(
+            ttk.Button(frame, text="Geräte neu laden",
+                       command=self.refresh_devices).grid(
                 row=0, column=2, padx=8, pady=(12, 4))
 
             ttk.Label(frame, text="Ordner:").grid(row=1, column=0, sticky="w", padx=8)
@@ -368,6 +369,9 @@ def run():
                 logging.getLogger(__name__).info(
                     "Geraetewahl: '%s' (Standard-Ausgabe: %s)",
                     self.device_box.get(), def_name or "unbekannt")
+                self.status.set(
+                    f"Geräteliste aktualisiert ({len(devices)} Geräte) – "
+                    "Auswahl: " + self.device_box.get())
 
         def choose_dir(self):
             d = filedialog.askdirectory(initialdir=self.dir_var.get())
