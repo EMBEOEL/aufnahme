@@ -1,3 +1,6 @@
+# Musik-Recorder
+# Copyright © by eMBeOeL 2026 – unterstützt von Vibe. Alle Rechte vorbehalten.
+# Nicht autorisiertes Kopieren, Verändern oder Weiterverbreiten ist untersagt.
 """Startet LyricSync (EMBEOEL/lrc) mit einer Audiodatei.
 
 Findet die installierte LyricSync-GUI in dieser Reihenfolge:

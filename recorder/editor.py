@@ -1,3 +1,6 @@
+# Musik-Recorder
+# Copyright © by eMBeOeL 2026 – unterstützt von Vibe. Alle Rechte vorbehalten.
+# Nicht autorisiertes Kopieren, Verändern oder Weiterverbreiten ist untersagt.
 """Bearbeitung von Aufnahmen: Trimmen, Fade-In/Out, Pegel, Tags, Export.
 
 Arbeitet intern mit float64 im Bereich -1..1, gespeichert wird als
@@ -17,6 +20,32 @@ TAG_LABELS = {
     "title": "Titel", "artist": "Interpret", "album": "Album",
     "year": "Jahr", "genre": "Genre", "comment": "Kommentar",
 }
+
+
+def is_wav(path):
+    """Prueft, ob die Datei ein WAV (RIFF-Container) ist."""
+    try:
+        with open(str(path), "rb") as f:
+            return f.read(4) == b"RIFF"
+    except OSError:
+        return False
+
+
+def decode_to_wav(src, dest):
+    """Dekodiert beliebige Audioformate (z. B. MP3) nach WAV via ffmpeg."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError(
+            "ffmpeg wurde nicht gefunden. Bitte ffmpeg installieren "
+            "(sudo apt install ffmpeg), um Nicht-WAV-Dateien zu laden.")
+    dest = Path(dest)
+    subprocess.run(
+        [ffmpeg, "-y", "-loglevel", "error", "-i", str(src), str(dest)],
+        check=True,
+    )
+    if not dest.exists():
+        raise RuntimeError(f"Konvertierung fehlgeschlagen: {src}")
+    return dest
 
 
 class AudioBuffer:
