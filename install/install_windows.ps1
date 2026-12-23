@@ -1,3 +1,6 @@
+# Musik-Recorder
+# Copyright © by eMBeOeL 2026 – unterstützt von Vibe. Alle Rechte vorbehalten.
+# Nicht autorisiertes Kopieren, Verändern oder Weiterverbreiten ist untersagt.
 # Installiert eine Startmenue-Verknuepfung fuer den Musik-Recorder.
 # Aufruf: install_windows.bat (Doppelklick) oder
 #         powershell -ExecutionPolicy Bypass -File install_windows.ps1

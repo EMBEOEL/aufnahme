@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Musik-Recorder
+# Copyright © by eMBeOeL 2026 – unterstützt von Vibe. Alle Rechte vorbehalten.
+# Nicht autorisiertes Kopieren, Verändern oder Weiterverbreiten ist untersagt.
 # Installiert den Musik-Recorder ins Anwendungsmenue (XDG).
 # Aufruf: ./install_linux.sh          (installieren)
 #         ./install_linux.sh --remove (entfernen)

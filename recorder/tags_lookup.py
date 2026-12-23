@@ -1,3 +1,6 @@
+# Musik-Recorder
+# Copyright © by eMBeOeL 2026 – unterstützt von Vibe. Alle Rechte vorbehalten.
+# Nicht autorisiertes Kopieren, Verändern oder Weiterverbreiten ist untersagt.
 """Online-Tag-Suche ueber MusicBrainz und iTunes (kostenlos, ohne Schluessel).
 
 Gibt Listen von Tag-Vorschlaegen zurueck: Titel, Interpret, Album, Jahr,

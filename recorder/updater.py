@@ -1,3 +1,6 @@
+# Musik-Recorder
+# Copyright © by eMBeOeL 2026 – unterstützt von Vibe. Alle Rechte vorbehalten.
+# Nicht autorisiertes Kopieren, Verändern oder Weiterverbreiten ist untersagt.
 """Selbst-Update aus dem GitHub-Repository.
 
 Der Update-Button prueft, ob im Repo eine neuere Version liegt, und

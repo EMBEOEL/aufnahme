@@ -1,3 +1,7 @@
+# Musik-Recorder
+# Copyright © by eMBeOeL 2026 – unterstützt von Vibe. Alle Rechte vorbehalten.
+# Nicht autorisiertes Kopieren, Verändern oder Weiterverbreiten ist untersagt.
+
 """Einstiegspunkt: python main.py
 
 Schreibt Startfehler nach musik-recorder.log im App-Ordner, damit auch

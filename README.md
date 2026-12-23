@@ -182,6 +182,12 @@ assets/icon.ico|.png    App-Icon
 install/                Installer für Start-/Anwendungsmenü
 ```
 
-## Copyright
+## Urheberrecht / Copyright
 
-© 2026 by eMBeOeL, unterstützt von Vibe. Alle Rechte vorbehalten.
+**Copyright © by eMBeOeL 2026 – unterstützt von Vibe. Alle Rechte vorbehalten.**
+(Die Jahreszahl wird in der Statusleiste der App automatisch aktuell gehalten.)
+
+Diese Anwendung und ihr Quellcode sind urheberrechtlich geschützt. Kopieren,
+Verändern, Weiterverbreiten oder öffentliche Zugänglichmachung – ganz oder
+auszugsweise – ist ohne ausdrückliche schriftliche Zustimmung des Urhebers
+nicht gestattet.

@@ -1,3 +1,6 @@
+# Musik-Recorder
+# Copyright © by eMBeOeL 2026 – unterstützt von Vibe. Alle Rechte vorbehalten.
+# Nicht autorisiertes Kopieren, Verändern oder Weiterverbreiten ist untersagt.
 """Tkinter-GUI: Tab "Aufnahme" (Loopback + Wartemodus) und Tab "Bearbeitung"."""
 
 
@@ -5,6 +8,7 @@ def run():
     import logging
     import queue
     import subprocess
+    import tempfile
     import threading
     import time
     import tkinter as tk
@@ -556,7 +560,7 @@ def run():
 
         def _copyright_text(self):
             year = time.strftime("%Y")
-            return (f"\u00a9 {year} by eMBeOeL, unterst\u00fctzt von Vibe. "
+            return (f"Copyright \u00a9 by eMBeOeL {year} \u2013 unterst\u00fctzt von Vibe. "
                     "Alle Rechte vorbehalten.")
 
         # ---------- Update ----------
@@ -794,13 +798,26 @@ def run():
         def load_dialog(self):
             p = filedialog.askopenfilename(
                 initialdir=self.dir_var.get(),
-                filetypes=[("Audio", "*.wav *.mp3"), ("Alle Dateien", "*.*")])
+                filetypes=[("Audio", "*.wav *.mp3 *.flac *.ogg *.m4a"),
+                           ("Alle Dateien", "*.*")])
             if p:
                 self.load_audio(p)
 
         def load_audio(self, path):
+            log = logging.getLogger(__name__)
             try:
-                self.audio = editor.AudioBuffer.load(path)
+                if editor.is_wav(path):
+                    self.audio = editor.AudioBuffer.load(path)
+                else:
+                    # MP3 & Co. besitzen keinen RIFF-Container; zum Bearbeiten
+                    # wird die Datei per ffmpeg in ein temporaeres WAV dekodiert.
+                    tmpdir = Path(tempfile.gettempdir()) / "musik-recorder"
+                    tmpdir.mkdir(parents=True, exist_ok=True)
+                    tmp_wav = tmpdir / (Path(path).stem + ".wav")
+                    editor.decode_to_wav(path, tmp_wav)
+                    self.audio = editor.AudioBuffer.load(tmp_wav)
+                    log.info("Nicht-WAV-Datei per ffmpeg dekodiert: %s -> %s",
+                             path, tmp_wav)
             except Exception as exc:
                 messagebox.showerror("Fehler", f"Datei konnte nicht geladen werden:\n{exc}")
                 return
@@ -1220,7 +1237,7 @@ def run():
                     elif not Path(source).exists():
                         log.info("Kein WAV-Original gelöscht (Grund: %s "
                                  "existiert nicht mehr)", source)
-                    else:
+                    elif str(source).lower().endswith(".wav"):
                         Path(source).unlink()
                         note = " – WAV-Original gelöscht"
                         deleted = True
@@ -1229,6 +1246,9 @@ def run():
                             if self.file_list.get(i) == source:
                                 self.file_list.delete(i)
                                 break
+                    else:
+                        log.info("Kein Original gelöscht (Grund: Quelle ist "
+                                 "keine WAV-Datei: %s)", source)
                 except Exception as exc:
                     log.warning("WAV-Original konnte nicht gelöscht werden: %s", exc)
                 self.status.set(f"MP3 exportiert: {p}{note}")
